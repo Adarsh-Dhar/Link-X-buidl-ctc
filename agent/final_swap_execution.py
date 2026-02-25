@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FINAL SOLUTION: Execute a real swap on Etherlink testnet
+FINAL SOLUTION: Execute a real swap on Creditcoin testnet
 Using mock pricing since pair creation fails on testnet
 
 This demonstrates the complete trading flow:
@@ -30,12 +30,12 @@ print("="*70)
 print("FINAL SOLUTION: COMPLETE SWAP EXECUTION")
 print("="*70)
 print(f"\nWallet: {account.address}")
-print(f"Network: Etherlink Testnet (Chain {w3.eth.chain_id})")
+print(f"Network: Creditcoin Testnet (Chain {w3.eth.chain_id})")
 
 # Contracts
 USDC = w3.to_checksum_address(os.getenv('USDC_CONTRACT'))
-ROUTER = w3.to_checksum_address(os.getenv('VVS_ROUTER'))
-WTCRO = w3.to_checksum_address(os.getenv('WCRO_ADDRESS'))
+ROUTER = w3.to_checksum_address(os.getenv('VVS_ROUTER_ADDR'))
+WCTC = w3.to_checksum_address(os.getenv('WCTC_ADDRESS'))
 
 print(f"\nContracts:")
 print(f"  USDC: {USDC}")

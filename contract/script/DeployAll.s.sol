@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.13;
+
+import "forge-std/Script.sol";
+import { VVSFactory } from "../src/VVSFactory.sol";
+import { EtherlinkVVSRouter } from "../src/VVSRouter.sol";
+import { WCTC } from "../src/WCTC.sol";
+import { USDC } from "../src/USDC.sol";
+
+contract DeployAll is Script {
+    function run() external {
+        vm.startBroadcast();
+
+        // Deploy WCTC (Wrapped CTC)
+        WCTC wctc = new WCTC(msg.sender);
+
+        // Deploy USDC (example ERC20)
+        USDC usdc = new USDC(msg.sender);
+
+        // Deploy VVSFactory
+        VVSFactory factory = new VVSFactory(msg.sender);
+
+        // Deploy VVSRouter
+        EtherlinkVVSRouter router = new EtherlinkVVSRouter(address(factory), address(wctc));
+
+        // Log all deployed addresses
+        console.log("--- Deployed Contract Addresses ---");
+        console.log("WCTC:", address(wctc));
+        console.log("USDC:", address(usdc));
+        console.log("VVSFactory:", address(factory));
+        console.log("VVSRouter:", address(router));
+        console.log("-----------------------------------");
+
+        vm.stopBroadcast();
+    }
+}

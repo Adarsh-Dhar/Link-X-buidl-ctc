@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Wrap some native XTZ to WXTZ tokens.
+Wrap some native CTC to WCTC tokens.
 """
 
 import os
@@ -12,9 +12,9 @@ load_dotenv()
 
 RPC_URL = os.getenv("RPC_URL", "https://node.shadownet.etherlink.com")
 PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
-WXTZ_ADDR = os.getenv("WXTZ_ADDRESS")
+WCTC_ADDR = os.getenv("WCTC_ADDRESS")
 
-WXTZ_ABI = [
+WCTC_ABI = [
     {"constant":False,"inputs":[],"name":"deposit","outputs":[],"payable":True,"stateMutability":"payable","type":"function"},
     {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
     {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Mint WXTZ tokens directly if the contract supports minting.
+Mint WCTC tokens directly if the contract supports minting.
 """
 
 import os
@@ -12,10 +12,10 @@ load_dotenv()
 
 RPC_URL = os.getenv("RPC_URL", "https://node.shadownet.etherlink.com")
 PRIVATE_KEY = os.getenv("PRIVATE_KEY")
-WXTZ_ADDR = os.getenv("WXTZ_ADDRESS")
+WCTC_ADDR = os.getenv("WCTC_ADDRESS")
 
 # Try different mint function signatures
-WXTZ_ABI = [
+WCTC_ABI = [
     {"constant":False,"inputs":[{"name":"amount","type":"uint256"}],"name":"mint","outputs":[],"type":"function"},
     {"constant":False,"inputs":[{"name":"to","type":"address"},{"name":"amount","type":"uint256"}],"name":"mint","outputs":[],"type":"function"},
     {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
