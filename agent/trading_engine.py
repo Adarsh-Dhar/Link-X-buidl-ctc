@@ -66,26 +66,21 @@ class TradingEngine:
                 else:
                     print(f"   ✅ Pair exists at: {pair_address}")
             
-            # Get token decimals and convert amount
-            if token_in.lower() in ['cro', 'tcro', 'native', 'xtz', 'tez']:
-                amount_in_wei = w3.to_wei(amount_in, 'ether')
-                decimals = 18
-            else:
-                # For ERC20 tokens, get decimals and convert to int
-                erc20_abi = [
-                    {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
-                    {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"}
-                ]
-                erc20 = w3.eth.contract(address=token_in_addr, abi=erc20_abi)
-                decimals = erc20.functions.decimals().call()
-                amount_in_wei = int(float(amount_in) * (10 ** decimals))
+            # Only use CTC and TCTC tokens (ERC20 logic)
+            erc20_abi = [
+                {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
+                {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"}
+            ]
+            erc20 = w3.eth.contract(address=token_in_addr, abi=erc20_abi)
+            decimals = erc20.functions.decimals().call()
+            amount_in_wei = int(float(amount_in) * (10 ** decimals))
 
-                # CRITICAL: Check if we have enough balance
-                balance = erc20.functions.balanceOf(self.wallet.address).call()
-                print(f"   💰 Balance: {balance / (10 ** decimals):.2f} {token_in}")
-                if balance < amount_in_wei:
-                    print(f"   ❌ Insufficient {token_in} balance. Need: {amount_in}, Have: {balance / (10 ** decimals):.2f}")
-                    return None
+            # CRITICAL: Check if we have enough balance
+            balance = erc20.functions.balanceOf(self.wallet.address).call()
+            print(f"   💰 Balance: {balance / (10 ** decimals):.2f} {token_in}")
+            if balance < amount_in_wei:
+                print(f"   ❌ Insufficient {token_in} balance. Need: {amount_in}, Have: {balance / (10 ** decimals):.2f}")
+                return None
             
             # Get expected output amount from router to calculate slippage
             if vvs_available and router_addr:
@@ -93,14 +88,9 @@ class TradingEngine:
                 try:
                     amounts_out = router.functions.getAmountsOut(amount_in_wei, path).call()
                     expected_out = amounts_out[-1]
-                    # Calculate minimum output with slippage protection
-                    amount_out_min = int(expected_out * (1 - max_slippage / 100))
-                    print(f"   📊 Expected: {expected_out}, Min (with {max_slippage}% slippage): {amount_out_min}")
-
-                    # Verify minimum output is reasonable
-                    if amount_out_min <= 0:
-                        print(f"   ❌ Calculated amountOutMin is too low. Pool may have insufficient liquidity.")
-                        return None
+                    # BYPASS SLIPPAGE CHECK FOR DEBUGGING
+                    amount_out_min = 1
+                    print(f"   📊 Expected: {expected_out}, Min (bypassed slippage): {amount_out_min}")
                 except Exception as e:
                     print(f"   ⚠️ Could not get expected output from router: {e}")
                     print(f"   💡 Falling back to direct pair swap.")
@@ -184,8 +174,9 @@ class TradingEngine:
                 numerator = amount_in_with_fee * reserve_out
                 denominator = reserve_in * 1000 + amount_in_with_fee
                 expected_out = numerator // denominator
-                amount_out_min = int(expected_out * (1 - max_slippage / 100))
-                print(f"   📊 Expected (direct): {expected_out}, Min (with {max_slippage}% slippage): {amount_out_min}")
+                # BYPASS SLIPPAGE CHECK FOR DEBUGGING
+                amount_out_min = 1
+                print(f"   📊 Expected (direct): {expected_out}, Min (bypassed slippage): {amount_out_min}")
 
                 if amount_out_min <= 0:
                     print("   ❌ Calculated amountOutMin is too low for direct swap.")

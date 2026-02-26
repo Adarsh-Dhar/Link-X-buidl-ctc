@@ -39,28 +39,11 @@ sleep 2
 echo "📒 Starting Registry/Discovery Service..."
 
 
-# 2. Start Demo Provider Microservices (Unified)
 echo "📡 Starting Demo Node Providers..."
-node "$SCRIPT_DIR/server/start_demo_providers.js" &
+node server/start_demo_providers.js &
 DEMO_PROVIDERS_PID=$!
 echo "   ✅ Demo Providers Launched (PID: $DEMO_PROVIDERS_PID)"
-sleep 2
-
-# 3. (SKIPPED) Provider Microservices (legacy provider.js) are not used. All providers are now in demo_providers.js
-echo "🌐 Provider Microservices are now handled by demo_providers.js."
-sleep 2
-
-# 4. Start Real Data Source (Market Analyst Server)
-echo "📈 Starting Market Analyst Server..."
-if [ -f "index.js" ]; then
-        node index.js &
-else
-        node server/index.cjs &
-fi
-SERVER_PID=$!
-echo "   ✅ Analyst Server PID: $SERVER_PID"
-sleep 5
-
+echo "🌐 Provider Microservices are now handled by start_demo_providers.js."
 # 5. Setup Database
 echo "🗄️  Setting up Database..."
 cd "$SCRIPT_DIR/frontend"

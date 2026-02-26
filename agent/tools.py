@@ -171,9 +171,9 @@ def resolve_address(token):
     # Try environment variables first
     env_map = {
         "USDC": os.getenv("USDC_CONTRACT"),
-        "WXTZ": os.getenv("WXTZ_ADDRESS"),
+        "WCTC": os.getenv("WCTC_ADDRESS"),
         "USDC_CONTRACT": os.getenv("USDC_CONTRACT"),
-        "WXTZ_ADDRESS": os.getenv("WXTZ_ADDRESS"),
+        "WCTC_ADDRESS": os.getenv("WCTC_ADDRESS"),
     }
     if token in env_map and env_map[token]:
         return env_map[token]

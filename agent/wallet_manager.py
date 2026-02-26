@@ -58,11 +58,10 @@ class WalletManager:
         self.simulation_mode = os.getenv("SIMULATION_MODE", "false").lower() == "true"
         # Map token addresses from environment
         usdc_addr = os.getenv("USDC_ADDRESS") or os.getenv("USDC_CONTRACT")
-        wxtz_addr = os.getenv("WXTZ_ADDRESS")
-        # Update this dictionary to match your Shadownet addresses:
+        wctc_addr = os.getenv("WCTC_CONTRACT")
         self.tokens = {
-            "0x9D8166D4B4ac353B0269655E55cB137000ba8624": "WXTZ",
-            "0xD2BE74974d5A50C2C131C9A0E9751c9449dc9888": "USDC"
+            wctc_addr: "WCTC",
+            os.getenv("USDC_CONTRACT"): "USDC"
         }
         
         if self.simulation_mode:
@@ -85,9 +84,6 @@ class WalletManager:
         # If no token_address, default to USDC_CONTRACT from env
         if not token_address:
             token_address = os.getenv("USDC_CONTRACT")
-        # If still None, fallback to WXTZ_ADDRESS
-        if not token_address:
-            token_address = os.getenv("WXTZ_ADDRESS")
         if not token_address:
             print(f"⚠️ [WalletManager] Unknown token: None")
             return 0.0
@@ -184,8 +180,8 @@ class WalletManager:
         if self.simulation_mode:
             if token in ['USDC', self.tokens.get(os.getenv("USDC_CONTRACT")), os.getenv("USDC_CONTRACT")]:
                 return 1000.0  # Mock 1000 USDC
-            elif token in ['WXTZ', self.tokens.get(os.getenv("WXTZ_ADDRESS")), os.getenv("WXTZ_ADDRESS")]:
-                return 1000.0  # Mock 1000 WXTZ
+            elif token in ['WCTC', self.tokens.get(os.getenv("WCTC_CONTRACT")), os.getenv("WCTC_CONTRACT")]:
+                return 1000.0  # Mock 1000 WCTC
             elif token in ['CRO', 'TCRO', 'native']:
                 return 100.0   # Mock 100 CRO
             else:
@@ -211,11 +207,11 @@ class WalletManager:
                 decimals = erc20.functions.decimals().call()
                 balance = balance_wei / (10 ** decimals)
                 return float(balance)
-            elif token == 'WXTZ' or token == os.getenv("WXTZ_ADDRESS"):
-                wxtz_address = os.getenv("WXTZ_ADDRESS")
-                if not wxtz_address:
+            elif token == 'WCTC' or token == os.getenv("WCTC_CONTRACT"):
+                wctc_address = os.getenv("WCTC_CONTRACT")
+                if not wctc_address:
                     return 0.0
-                erc20 = self.w3.eth.contract(address=wxtz_address, abi=self._erc20_abi())
+                erc20 = self.w3.eth.contract(address=wctc_address, abi=self._erc20_abi())
                 balance_wei = erc20.functions.balanceOf(self.address).call()
                 decimals = erc20.functions.decimals().call()
                 balance = balance_wei / (10 ** decimals)

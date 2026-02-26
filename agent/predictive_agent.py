@@ -5,6 +5,17 @@ import asyncio
 import pandas as pd
 from datetime import datetime
 from .agent_state_db import AgentStateDB
+from dotenv import load_dotenv
+from pathlib import Path
+# Explicitly load the root .env and agent/.env
+load_dotenv(dotenv_path=Path(__file__).parent.parent / '.env')
+load_dotenv(dotenv_path=Path(__file__).parent / '.env', override=True)
+
+# Debug: Print loaded WCTC env variables
+print("[DEBUG] predictive_agent.py loaded env:")
+for key, value in os.environ.items():
+    if key.startswith("WCTC") or key.startswith("USDC"):
+        print(f"{key}={value}")
 
 class PredictiveAgent:
     def __init__(self, wallet_manager, node_connector, market_analyst, trading_engine, strategist):
@@ -21,6 +32,8 @@ class PredictiveAgent:
         self.risk_threshold = 0.05
         self.forced_bias = None
         self.data_cache = {} # Stores: { "NodeName": {"data": "...", "timestamp": 12345} }
+        # Allow max_slippage to be set via env or default to 1000
+        self.max_slippage = float(os.getenv("MAX_SLIPPAGE", "1000"))
 
     def check_for_overrides(self):
         """Checks for overrides using ABSOLUTE paths."""
@@ -99,7 +112,7 @@ class PredictiveAgent:
         # Log the AI analysis as a structured decision for the frontend
         self.state_db.record_trade_decision({
             "action": bias,
-            "ticker": "WXTZ/USDC",
+            "ticker": "WCTC/USDC",
             "signal": conf,
             "reason": decision.get('reasoning', '')
         })
@@ -127,10 +140,10 @@ class PredictiveAgent:
                             except Exception:
                                 trade_size = 0
                     elif bias == "SHORT":
-                        wxtz_addr = os.getenv("WXTZ_ADDRESS")
-                        if wxtz_addr:
+                        wctc_addr = os.getenv("WCTC_CONTRACT")
+                        if wctc_addr:
                             try:
-                                trade_size = float(await self.wallet.get_token_balance(wxtz_addr)) * conf * 0.99
+                                trade_size = float(await self.wallet.get_token_balance(wctc_addr)) * conf * 0.99
                             except Exception:
                                 trade_size = 0
                     # If a trade was executed, try to log the tradeId if available
@@ -167,20 +180,20 @@ class PredictiveAgent:
             print(f"   ⏳ [Hold] Maintaining {self.current_position} position.")
 
     async def execute_move(self, action, confidence):
-        wxtz_addr = os.getenv("WXTZ_ADDRESS")
+        wctc_addr = os.getenv("WCTC_CONTRACT")
         usdc_addr = os.getenv("USDC_CONTRACT") or os.getenv("USDC_ADDRESS")
 
-        if not wxtz_addr or not usdc_addr:
-            print(f"   ❌ [DEBUG] Env Error: WXTZ={wxtz_addr}, USDC={usdc_addr}")
+        if not wctc_addr or not usdc_addr:
+            print(f"   ❌ [DEBUG] Env Error: WCTC={wctc_addr}, USDC={usdc_addr}")
             return False
 
-        # FIX DIRECTION: LONG = Sell WXTZ for USDC | SHORT = Sell USDC for WXTZ
+        # FIX DIRECTION: LONG = Sell WCTC for USDC | SHORT = Sell USDC for WCTC
         if action == "LONG":
-            token_in, token_out, addr_in = "WXTZ", "USDC", wxtz_addr
+            token_in, token_out, addr_in = "WCTC", "USDC", wctc_addr
         elif action == "SHORT":
-            token_in, token_out, addr_in = "USDC", "WXTZ", usdc_addr
+            token_in, token_out, addr_in = "USDC", "WCTC", usdc_addr
         elif action == "NEUTRAL":
-            token_in, token_out, addr_in = "WXTZ", "USDC", wxtz_addr
+            token_in, token_out, addr_in = "WCTC", "USDC", wctc_addr
         else:
             print(f"   ❌ [Trade Error] Unknown action: {action}")
             return False
@@ -201,7 +214,7 @@ class PredictiveAgent:
 
         print(f"   🚀 [Executing] {action} swap: {amount_in:.4f} {token_in} (Floor applied)")
 
-        result = await self.trading.execute_swap(token_in, token_out, amount_in)
+        result = await self.trading.execute_swap(token_in, token_out, amount_in, max_slippage=self.max_slippage)
         if result:
             self.current_position = action
             # Log structured JSON for the frontend
@@ -218,5 +231,5 @@ class PredictiveAgent:
                 })
             return True
         else:
-            print(f"   ❌ [DEBUG] Blockchain Execution Failed. Check Gas (XTZ) or Router Allowance.")
+            print(f"   ❌ [DEBUG] Blockchain Execution Failed. Check Gas (CTC) or Router Allowance.")
             return False
