@@ -76,7 +76,7 @@ def mint_test_tokens(amount_in_ether):
     print("   1. Contract may not support public minting")
     print("   2. You may need to be the owner")
     print("   3. Contract may have a different mint function")
-    print("   4. Try buying WXTZ from a faucet or another source")
+    print("   4. Try buying WCTC from a faucet or another source")
     return 1
 
 # CLI entry point

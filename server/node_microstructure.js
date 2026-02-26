@@ -13,7 +13,7 @@ let nodeState = {
     id: "microstructure-node-uuid",
     title: "Market Microstructure & Execution",
     description: "This node provides deep-level insights into the immediate liquidity and trading dynamics of the WETH/USDC pair. It delivers real-time data on order book depth (bids and asks), trade velocity measured in ticks per second, and Volume Weighted Average Price (VWAP). Additionally, it monitors for advanced execution patterns like iceberg orders and provides high-precision latency metrics to ensure 98% quality-score data for high-frequency execution strategies.",
-    more_context: "Focuses on WXTZ/USDC order book, trade velocity, iceberg detection, and latency for HFT.",
+    more_context: "Focuses on WCTC/USDC order book, trade velocity, iceberg detection, and latency for HFT.",
     ratings: 98,
     data: {},
     timestamp: Date.now()
@@ -70,9 +70,9 @@ registerNode({
     price: 0.25,
     ratings: 98,
     description: 'Provides deep-level insights into immediate liquidity and trading dynamics including order book depth, trade velocity, VWAP, iceberg detection, and high-precision latency metrics for HFT strategies.',
-    more_context: 'Focuses on WXTZ/USDC order book, trade velocity, iceberg detection, and latency for HFT.',
+    more_context: 'Focuses on WCTC/USDC order book, trade velocity, iceberg detection, and latency for HFT.',
     providerAddress: TREASURY_WALLET,
-    assetCoverage: 'WXTZ/USDC',
+    assetCoverage: 'WCTC/USDC',
     granularity: '1s'
 }).catch(err => console.error('Registration error:', err));
 

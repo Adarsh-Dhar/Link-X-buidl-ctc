@@ -21,7 +21,7 @@ WCTC_ABI = [
 ]
 
 def main():
-    print("🌊 Wrapping XTZ to WXTZ...")
+    print("🌊 Wrapping CTC to WCTC...")
     
     # Connect
     w3 = Web3(Web3.HTTPProvider(RPC_URL))
@@ -34,20 +34,20 @@ def main():
     
     # Check native balance
     native_balance = w3.eth.get_balance(account.address)
-    print(f"   Native XTZ: {w3.from_wei(native_balance, 'ether'):.4f}")
+    print(f"   Native CTC: {w3.from_wei(native_balance, 'ether'):.4f}")
     
     if native_balance == 0:
-        print("❌ No XTZ to wrap!")
+        print("❌ No CTC to wrap!")
         return 1
     
-    # Wrap 100 XTZ (or less if balance is low)
+    # Wrap 100 CTC (or less if balance is low)
     amount_to_wrap = min(native_balance // 2, w3.to_wei(100, 'ether'))
-    print(f"\n💧 Wrapping {w3.from_wei(amount_to_wrap, 'ether'):.2f} XTZ to WXTZ...")
-    
-    wxtz = w3.eth.contract(address=Web3.to_checksum_address(WXTZ_ADDR), abi=WXTZ_ABI)
+    print(f"\n💧 Wrapping {w3.from_wei(amount_to_wrap, 'ether'):.2f} CTC to WCTC...")
+
+    wctc = w3.eth.contract(address=Web3.to_checksum_address(WCTC_ADDR), abi=WCTC_ABI)
     
     nonce = w3.eth.get_transaction_count(account.address)
-    deposit_tx = wxtz.functions.deposit().build_transaction({
+    deposit_tx = wctc.functions.deposit().build_transaction({
         'from': account.address,
         'value': amount_to_wrap,
         'nonce': nonce,
@@ -55,23 +55,23 @@ def main():
         'gasPrice': int(w3.eth.gas_price * 1.2),
         'chainId': w3.eth.chain_id
     })
-    
+
     signed = w3.eth.account.sign_transaction(deposit_tx, private_key=PRIVATE_KEY)
     tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
     print(f"⏳ Waiting for confirmation... TX: {tx_hash.hex()}")
     receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-    
+
     if receipt['status'] == 1:
-        balance = wxtz.functions.balanceOf(account.address).call()
-        decimals = wxtz.functions.decimals().call()
+        balance = wctc.functions.balanceOf(account.address).call()
+        decimals = wctc.functions.decimals().call()
         print(f"✅ Wrapped successfully!")
-        print(f"   WXTZ Balance: {balance / (10 ** decimals):.2f}")
+        print(f"   WCTC Balance: {balance / (10 ** decimals):.2f}")
         print("\n💡 Now run: python check_and_add_liquidity.py")
     else:
-        print("❌ Failed to wrap XTZ")
+        print("❌ Failed to wrap CTC")
         print(f"   Transaction reverted. Check: {tx_hash.hex()}")
-        print(f"   This might mean WXTZ contract doesn't have deposit() function")
-        print(f"   Try minting WXTZ directly if it has a mint function")
+        print(f"   This might mean WCTC contract doesn't have deposit() function")
+        print(f"   Try minting WCTC directly if it has a mint function")
         return 1
     
     return 0

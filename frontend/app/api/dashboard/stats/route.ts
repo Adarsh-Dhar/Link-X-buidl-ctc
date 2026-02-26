@@ -54,7 +54,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      wxtzBalance: latestSnapshot?.wxtzBalance || 0,
+      wctcBalance: latestSnapshot?.wctcBalance || 0,
       usdcBalance: latestSnapshot?.usdcBalance || 0,
       walletBalanceUsd: currentBalanceUsd,
       alphaPurchased: alphaCount,

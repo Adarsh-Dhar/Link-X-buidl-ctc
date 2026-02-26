@@ -32,21 +32,21 @@ def main():
 
     # Check balances
     usdc_addr = Web3.to_checksum_address(os.getenv("USDC_CONTRACT"))
-    wxtz_addr = Web3.to_checksum_address(os.getenv("WXTZ_ADDRESS"))
+    wctc_addr = Web3.to_checksum_address(os.getenv("WCTC_ADDRESS"))
 
     print(f"\n💰 Wallet: {wallet.address}")
     print(f"   USDC: {wallet.get_balance('USDC'):.2f}")
 
-    # Test swap: 1 USDC -> WXTZ
+    # Test swap: 1 USDC -> WCTC
     swap_amount = 1.0
-    print(f"\n🔄 Testing swap: {swap_amount} USDC -> WXTZ")
+    print(f"\n🔄 Testing swap: {swap_amount} USDC -> WCTC")
     print(f"   Token In:  {usdc_addr}")
-    print(f"   Token Out: {wxtz_addr}")
+    print(f"   Token Out: {wctc_addr}")
 
     try:
         tx_hash = trading_engine.execute_swap(
             token_in=usdc_addr,
-            token_out=wxtz_addr,
+            token_out=wctc_addr,
             amount_in=swap_amount,
             max_slippage=5.0
         )

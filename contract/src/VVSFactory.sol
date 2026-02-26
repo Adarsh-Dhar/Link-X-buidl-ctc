@@ -8,7 +8,7 @@ import { SafeMath } from "./libraries/SafeMath.sol";
 
 
 /**
- *Submitted for verification at cronoscan.com on 2022-01-11
+ *Submitted for verification at creditcoinscan.com on 2022-01-11
 */
 
 

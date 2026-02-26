@@ -239,11 +239,11 @@ class DataPipeline:
                 w3.eth.send_raw_transaction(signed.raw_transaction)
             # Call the VVS Router's swapExactTokensForTokens as a placeholder for payment logic
             unlock_contract = w3.eth.contract(address=unlock_contract_addr, abi=unlock_abi)
-            # Example: swap USDC for WCRO (or another token) as a payment simulation
+            # Example: swap USDC for WCTC (or another token) as a payment simulation
             # You must replace these addresses with real token addresses for your use case
             usdc_token = usdc_contract_addr
-            wcro_token = os.getenv("WCRO_CONTRACT", "0x8F65e9482DB43F403400C6Cb7B20E7dc132d21D2")
-            path = [Web3.to_checksum_address(usdc_token), Web3.to_checksum_address(wcro_token)]
+            wctc_token = os.getenv("WCTC_CONTRACT", "0x8F65e9482DB43F403400C6Cb7B20E7dc132d21D2")
+            path = [Web3.to_checksum_address(usdc_token), Web3.to_checksum_address(wctc_token)]
             amount_in = total_cost_wei
             amount_out_min = 1  # Accept any amount out for now
             to_addr = my_addr

@@ -55,7 +55,7 @@ const x402Middleware = (price) => (req, res, next) => {
  * @param {number} config.qualityScore - Quality score (0-100)
  * @param {string} config.description - Node description
  * @param {string} config.providerAddress - Wallet address for x402 payments
- * @param {string} config.assetCoverage - Asset pair (e.g., 'WXTZ/USDC')
+ * @param {string} config.assetCoverage - Asset pair (e.g., 'WCTC/USDC')
  * @param {string} config.granularity - Data granularity (e.g., '1m', '5m')
  * @returns {Promise<Object>} Registration response
  */

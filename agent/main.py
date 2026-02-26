@@ -26,15 +26,15 @@ class MarketManager:
 
 class IntelligentAgent:
     def __init__(self):
-        # Load .env.etherlink if present, otherwise fallback to root .env
+        # Load .env.creditcoin if present, otherwise fallback to root .env
         from pathlib import Path
         from dotenv import load_dotenv
         project_root = Path(__file__).parent.parent
-        env_etherlink = project_root / '.env.etherlink'
+        env_creditcoin = project_root / '.env.creditcoin'
         env_default = project_root / '.env'
 
-        if env_etherlink.exists():
-            load_dotenv(env_etherlink)
+        if env_creditcoin.exists():
+            load_dotenv(env_creditcoin)
         elif env_default.exists():
             load_dotenv(env_default)
         print("🤖 [Main] Initializing Intelligent Agent...")

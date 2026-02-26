@@ -60,7 +60,7 @@ export default function AlphaMarketplace() {
     } catch (error) {
       toast({
         title: "Purchase Failed",
-        description: "Could not verify transaction on Cronos.",
+        description: "Could not verify transaction on Creditcoin.",
         variant: "destructive"
       });
     } finally {

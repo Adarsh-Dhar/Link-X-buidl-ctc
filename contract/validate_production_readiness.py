@@ -269,7 +269,7 @@ async def main():
         print("2. ./test_buy.sh             # Test real trade execution")
         print("3. Monitor agent logs for:   # Verify blockchain txs")
         print("   - [EXECUTION] Action: LONG")
-        print("   - ✅ [LONG Execution] Swapped X USDC -> WXTZ. Hash: 0x...")
+        print("   - ✅ [LONG Execution] Swapped X USDC -> WCTC. Hash: 0x...")
         return 0
     else:
         print("\n⚠️  CRITICAL ISSUES DETECTED - NOT PRODUCTION READY")

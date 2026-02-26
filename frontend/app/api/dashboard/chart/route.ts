@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   const pathParts = url.pathname.split('/');
   const pair = pathParts[pathParts.length - 1];
 
-  // If the route is /api/market/price/WXTZ-USDC, return latest price
+  // If the route is /api/market/price/WCTC-USDC, return latest price
   if (pair && pair.match(/^[A-Z]+-[A-Z]+$/)) {
     // Fetch chart data (portfolio snapshots)
     const snapshots = await prisma.portfolioSnapshot.findMany({
@@ -15,13 +15,13 @@ export async function GET(request: Request) {
       take: 1,
     });
     if (snapshots.length > 0) {
-      // For WXTZ-USDC, calculate price as wxtzBalance/usdcBalance (or vice versa)
+      // For WCTC-USDC, calculate price as wctcBalance/usdcBalance (or vice versa)
       const snap = snapshots[0];
       let price = null;
-      if (pair === 'WXTZ-USDC' && snap.usdcBalance > 0) {
-        price = snap.wxtzBalance / snap.usdcBalance;
-      } else if (pair === 'USDC-WXTZ' && snap.wxtzBalance > 0) {
-        price = snap.usdcBalance / snap.wxtzBalance;
+      if (pair === 'WCTC-USDC' && snap.usdcBalance > 0) {
+        price = snap.wctcBalance / snap.usdcBalance;
+      } else if (pair === 'USDC-WCTC' && snap.wctcBalance > 0) {
+        price = snap.usdcBalance / snap.wctcBalance;
       }
       if (price !== null && isFinite(price)) {
         return NextResponse.json({ pair, price: parseFloat(price.toFixed(6)), timestamp: snap.timestamp.toISOString() });
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
       return {
         time: timeStr,
         value: parseFloat(value.toFixed(2)),
-        wxtzBalance: parseFloat((Math.random() * 500).toFixed(4)),
+        wctcBalance: parseFloat((Math.random() * 500).toFixed(4)),
         usdcBalance: parseFloat((Math.random() * 500).toFixed(2)),
         timestamp: timestamp.toISOString(),
       };
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
       return {
         time: timeStr,
         value: parseFloat(value.toFixed(2)),
-        wxtzBalance: parseFloat((Math.random() * 500).toFixed(4)),
+        wctcBalance: parseFloat((Math.random() * 500).toFixed(4)),
         usdcBalance: parseFloat((Math.random() * 500).toFixed(2)),
         timestamp: timestamp.toISOString(),
       };

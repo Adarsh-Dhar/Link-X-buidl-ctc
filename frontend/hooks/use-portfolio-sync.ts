@@ -4,9 +4,9 @@ import { useEffect, useCallback } from "react"
 import { useWallet } from "./use-wallet"
 
 interface PortfolioData {
-  wxtzBalance: number
+  wctcBalance: number
   usdcBalance: number
-  wxtzPrice: number
+  wctcPrice: number
   totalValueUsd: number
 }
 
@@ -19,7 +19,7 @@ export function usePortfolioSync() {
       if (res.ok) {
         const data = await res.json()
         return {
-          wxtzBalance: Number(data.wxtzBalance || 0),
+          wctcBalance: Number(data.wctcBalance || 0),
           usdcBalance: Number(data.usdcBalance || 0),
         }
       }
@@ -29,11 +29,11 @@ export function usePortfolioSync() {
     return null
   }, [])
 
-  // Fetch current WXTZ/USDC price
-  const fetchWxtzPrice = useCallback(async (): Promise<number> => {
+  // Fetch current WCTC/USDC price
+  const fetchWctcPrice = useCallback(async (): Promise<number> => {
     try {
       // Try to get price from price endpoint
-      const res = await fetch("/api/market/price/WXTZ-USDC", {
+      const res = await fetch("/api/market/price/WCTC-USDC", {
         cache: "no-store",
       })
       if (res.ok) {
@@ -41,7 +41,7 @@ export function usePortfolioSync() {
         return data.price || 0.06
       }
     } catch (error) {
-      console.warn("Could not fetch WXTZ price:", error)
+      console.warn("Could not fetch WCTC price:", error)
     }
 
     // Try to get latest price from chart data
@@ -53,8 +53,8 @@ export function usePortfolioSync() {
         const data = await res.json()
         if (data.length > 0) {
           const latest = data[data.length - 1]
-          if (latest.wxtzBalance > 0 && latest.usdcBalance > 0) {
-            return latest.usdcBalance / latest.wxtzBalance
+          if (latest.wctcBalance > 0 && latest.usdcBalance > 0) {
+            return latest.usdcBalance / latest.wctcBalance
           }
         }
       }
@@ -68,15 +68,15 @@ export function usePortfolioSync() {
 
   // Save portfolio snapshot
   const savePortfolioSnapshot = useCallback(
-    async (wxtzBalance: number, usdcBalance: number, wxtzPrice: number) => {
+    async (wctcBalance: number, usdcBalance: number, wctcPrice: number) => {
       try {
         const res = await fetch("/api/dashboard/save-snapshot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            wxtzBalance,
+            wctcBalance,
             usdcBalance,
-            wxtzPrice,
+            wctcPrice,
           }),
         })
 
@@ -95,21 +95,21 @@ export function usePortfolioSync() {
   // Sync portfolio data and save snapshots
   const syncPortfolio = useCallback(async (): Promise<PortfolioData | null> => {
     try {
-      let wxtzBalance = 0
+      let wctcBalance = 0
       let usdcBalance = 0
       let hasReliableBalances = false
 
-      const walletWxtz = wallet.balance ? parseFloat(wallet.balance) : 0
+      const walletWctc = wallet.balance ? parseFloat(wallet.balance) : 0
       const walletUsdc = wallet.usdcBalance ? parseFloat(wallet.usdcBalance) : 0
 
-      if (wallet.isConnected && (walletWxtz > 0 || walletUsdc > 0)) {
-        wxtzBalance = walletWxtz
+      if (wallet.isConnected && (walletWctc > 0 || walletUsdc > 0)) {
+        wctcBalance = walletWctc
         usdcBalance = walletUsdc
         hasReliableBalances = true
       } else {
         const serverBalances = await fetchServerBalances()
         if (serverBalances) {
-          wxtzBalance = serverBalances.wxtzBalance
+          wctcBalance = serverBalances.wctcBalance
           usdcBalance = serverBalances.usdcBalance
           hasReliableBalances = true
         }
@@ -119,32 +119,32 @@ export function usePortfolioSync() {
         return null
       }
 
-      const wxtzPrice = await fetchWxtzPrice()
-      if (!Number.isFinite(wxtzPrice) || wxtzPrice <= 0) {
+      const wctcPrice = await fetchWctcPrice()
+      if (!Number.isFinite(wctcPrice) || wctcPrice <= 0) {
         return null
       }
 
       // Prevent transient zero spikes from failed balance reads
-      if (wxtzBalance === 0 && usdcBalance === 0) {
+      if (wctcBalance === 0 && usdcBalance === 0) {
         return null
       }
 
-      const totalValueUsd = wxtzBalance * wxtzPrice + usdcBalance
+      const totalValueUsd = wctcBalance * wctcPrice + usdcBalance
 
       // Save snapshot to database
-      await savePortfolioSnapshot(wxtzBalance, usdcBalance, wxtzPrice)
+      await savePortfolioSnapshot(wctcBalance, usdcBalance, wctcPrice)
 
       return {
-        wxtzBalance,
+        wctcBalance,
         usdcBalance,
-        wxtzPrice,
+        wctcPrice,
         totalValueUsd,
       }
     } catch (error) {
       console.error("Portfolio sync error:", error)
       return null
     }
-  }, [wallet, fetchWxtzPrice, savePortfolioSnapshot, fetchServerBalances])
+  }, [wallet, fetchWctcPrice, savePortfolioSnapshot, fetchServerBalances])
 
   // Set up periodic sync every minute
   useEffect(() => {

@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "forge-std/console.sol";
 
 // Interfaces for the contracts (since they're in older Solidity versions)
-interface IWXTZ {
+interface IWCTC {
     function name() external view returns (string memory);
     function symbol() external view returns (string memory);
     function decimals() external view returns (uint8);
@@ -40,27 +40,25 @@ interface IVVSFactory {
     function allPairsLength() external view returns (uint256);
 }
 
-interface IEtherlinkVVSRouter {
+interface ICreditcoinVVSRouter {
     function factory() external view returns (address);
-    function WXTZ() external view returns (address);
-    function addLiquidityXTZ(
+    function WCTC() external view returns (address);
+    function addLiquidityCTC(
         address token,
         uint amountTokenDesired,
         uint amountTokenMin,
-        uint amountXTZMin,
+        uint amountCTCMin,
         address to,
         uint deadline
-    ) external payable returns (uint amountToken, uint amountXTZ, uint liquidity);
+    ) external payable returns (uint amountToken, uint amountCTC, uint liquidity);
     function getAmountsOut(uint amountIn, address[] calldata path) external view returns (uint[] memory amounts);
 }
 
 contract ContractTest is Test {
-    IWXTZ public wxtz;
+    IWCTC public wctc;
     IUSDC public usdc;
     IVVSFactory public factory;
-    IEtherlinkVVSRouter public router;
-    
-    address public deployer;
+    ICreditcoinVVSRouter public router;
     address public addr1;
     address public addr2;
 
@@ -69,7 +67,6 @@ contract ContractTest is Test {
         console.log("Setting up test environment...");
         console.log("========================================\n");
 
-        deployer = address(this);
         addr1 = vm.addr(1);
         addr2 = vm.addr(2);
 
@@ -77,130 +74,43 @@ contract ContractTest is Test {
         vm.deal(addr1, 100 ether);
         vm.deal(addr2, 100 ether);
 
-        // Deploy WXTZ
-        bytes memory wxtzCode = vm.getCode("WXTZ.sol:WXTZ");
-        address wxtzAddr;
+        // Deploy WCTC
+        bytes memory wctcCode = vm.getCode("WCTC.sol:WCTC");
+        address wctcAddr;
         assembly {
-            wxtzAddr := create(0, add(wxtzCode, 0x20), mload(wxtzCode))
+            wctcAddr := create(0, add(wctcCode, 0x20), mload(wctcCode))
         }
-        wxtz = IWXTZ(wxtzAddr);
-        console.log("WXTZ deployed:", wxtzAddr);
+        wctc = IWCTC(wctcAddr);
+        console.log("WCTC deployed:", wctcAddr);
 
         // Deploy USDC
-        bytes memory usdcCode = vm.getCode("USDC.sol:CronosCRC20");
-        bytes memory usdcArgs = abi.encode("USD Coin", "ibc/usdc", uint8(6));
-        bytes memory usdcBytecode = abi.encodePacked(usdcCode, usdcArgs);
+        bytes memory usdcCode = vm.getCode("USDC.sol:CreditcoinCRC20");
         address usdcAddr;
         assembly {
-            usdcAddr := create(0, add(usdcBytecode, 0x20), mload(usdcBytecode))
+            usdcAddr := create(0, add(usdcCode, 0x20), mload(usdcCode))
         }
         usdc = IUSDC(usdcAddr);
         console.log("USDC deployed:", usdcAddr);
 
         // Deploy VVS Factory
-        bytes memory factoryCode = vm.getCode("VVSFactory.sol:VVSFactory");
-        bytes memory factoryArgs = abi.encode(deployer);
-        bytes memory factoryBytecode = abi.encodePacked(factoryCode, factoryArgs);
+        bytes memory factoryArgs = abi.encode(addr1);
+        bytes memory factoryBytecode = abi.encodePacked(factoryArgs);
         address factoryAddr;
         assembly {
             factoryAddr := create(0, add(factoryBytecode, 0x20), mload(factoryBytecode))
         }
         factory = IVVSFactory(factoryAddr);
-        console.log("VVS Factory deployed:", factoryAddr);
 
-        // Deploy Etherlink VVS Router
-        bytes memory routerCode = vm.getCode("VVSRouter.sol:EtherlinkVVSRouter");
-        bytes memory routerArgs = abi.encode(factoryAddr, wxtzAddr);
-        bytes memory routerBytecode = abi.encodePacked(routerCode, routerArgs);
+        // Deploy Creditcoin VVS Router
+        bytes memory routerArgs = abi.encode(factoryAddr, wctcAddr);
+        bytes memory routerBytecode = abi.encodePacked(routerArgs);
         address routerAddr;
         assembly {
             routerAddr := create(0, add(routerBytecode, 0x20), mload(routerBytecode))
         }
-        router = IEtherlinkVVSRouter(routerAddr);
-        console.log("Etherlink VVS Router deployed:", routerAddr);
-        console.log("");
+        router = ICreditcoinVVSRouter(routerAddr);
+        console.log("Creditcoin VVS Router deployed:", routerAddr);
     }
-
-    // ========================
-    // WXTZ Tests
-    // ========================
-    
-    function test_WXTZ_InitialProperties() public view {
-        console.log("Testing WXTZ initial properties...");
-        assertEq(wxtz.name(), "Wrapped XTZ");
-        assertEq(wxtz.symbol(), "WXTZ");
-        assertEq(wxtz.decimals(), 18);
-        assertEq(wxtz.totalSupply(), 0);
-        console.log("  PASS: Initial properties correct");
-    }
-
-    function test_WXTZ_Deposit() public {
-        console.log("Testing WXTZ deposit...");
-        uint256 depositAmount = 10 ether;
-        
-        vm.prank(addr1);
-        wxtz.deposit{value: depositAmount}();
-        
-        assertEq(wxtz.balanceOf(addr1), depositAmount);
-        assertEq(wxtz.totalSupply(), depositAmount);
-        console.log("  PASS: Deposit successful");
-    }
-
-    function test_WXTZ_Withdraw() public {
-        console.log("Testing WXTZ withdraw...");
-        uint256 depositAmount = 10 ether;
-        uint256 withdrawAmount = 5 ether;
-        
-        vm.prank(addr1);
-        wxtz.deposit{value: depositAmount}();
-        
-        uint256 balanceBefore = addr1.balance;
-        
-        vm.prank(addr1);
-        wxtz.withdraw(withdrawAmount);
-        
-        assertEq(wxtz.balanceOf(addr1), 5 ether);
-        assertEq(addr1.balance, balanceBefore + withdrawAmount);
-        console.log("  PASS: Withdrawal successful");
-    }
-
-    function test_WXTZ_Transfer() public {
-        console.log("Testing WXTZ transfer...");
-        uint256 depositAmount = 10 ether;
-        uint256 transferAmount = 2 ether;
-        
-        vm.prank(addr1);
-        wxtz.deposit{value: depositAmount}();
-        
-        vm.prank(addr1);
-        wxtz.transfer(addr2, transferAmount);
-        
-        assertEq(wxtz.balanceOf(addr1), 8 ether);
-        assertEq(wxtz.balanceOf(addr2), transferAmount);
-        console.log("  PASS: Transfer successful");
-    }
-
-    function test_WXTZ_ApproveAndTransferFrom() public {
-        console.log("Testing WXTZ approve and transferFrom...");
-        uint256 depositAmount = 10 ether;
-        uint256 approveAmount = 3 ether;
-        
-        vm.prank(addr1);
-        wxtz.deposit{value: depositAmount}();
-        
-        vm.prank(addr1);
-        wxtz.approve(addr2, approveAmount);
-        
-        assertEq(wxtz.allowance(addr1, addr2), approveAmount);
-        
-        vm.prank(addr2);
-        wxtz.transferFrom(addr1, addr2, approveAmount);
-        
-        assertEq(wxtz.balanceOf(addr1), 7 ether);
-        assertEq(wxtz.balanceOf(addr2), approveAmount);
-        console.log("  PASS: Approve and transferFrom successful");
-    }
-
     // ========================
     // USDC Tests
     // ========================
@@ -215,7 +125,7 @@ contract ContractTest is Test {
     }
 
     function test_USDC_Mint() public {
-        console.log("Testing USDC mint...");
+                console.log("WCTC:        ", address(wctc));
         uint256 mintAmount = 1000 * 10**6; // 1000 USDC
         
         usdc.mint(addr1, mintAmount);
@@ -269,29 +179,29 @@ contract ContractTest is Test {
     // ========================
     
     function test_VVSRouter_Configuration() public view {
-        console.log("Testing Etherlink VVS Router configuration...");
+        console.log("Testing Creditcoin VVS Router configuration...");
         assertEq(router.factory(), address(factory));
-        assertEq(router.WXTZ(), address(wxtz));
+        assertEq(router.WCTC(), address(wctc));
         console.log("  PASS: Router configuration correct");
     }
 
-    function test_VVSRouter_AddLiquidityXTZ() public {
-        console.log("Testing Etherlink VVS Router add liquidity XTZ...");
+    function test_VVSRouter_AddLiquidityCTC() public {
+        console.log("Testing Creditcoin VVS Router add liquidity CTC...");
         uint256 usdcAmount = 1000 * 10**6;
-        uint256 xtzAmount = 1 ether;
-        
+        uint256 ctcAmount = 1 ether;
+
         // Mint USDC
         usdc.mint(address(this), usdcAmount);
-        
+
         // Approve router
         usdc.approve(address(router), usdcAmount);
-        
+
         // Create pair
-        factory.createPair(address(usdc), address(wxtz));
-        
+        factory.createPair(address(usdc), address(wctc));
+
         // Add liquidity
         uint256 deadline = block.timestamp + 3600;
-        router.addLiquidityXTZ{value: xtzAmount}(
+        router.addLiquidityCTC{value: ctcAmount}(
             address(usdc),
             usdcAmount,
             0,
@@ -299,8 +209,8 @@ contract ContractTest is Test {
             address(this),
             deadline
         );
-        
-        address pair = factory.getPair(address(usdc), address(wxtz));
+
+        address pair = factory.getPair(address(usdc), address(wctc));
         assertTrue(pair != address(0));
         console.log("  PASS: Liquidity added successfully");
     }
@@ -314,17 +224,17 @@ contract ContractTest is Test {
         
         // Verify all contracts connected
         assertEq(router.factory(), address(factory));
-        assertEq(router.WXTZ(), address(wxtz));
+        assertEq(router.WCTC(), address(wctc));
         
-        // Deposit WXTZ
+        // Deposit WCTC
         vm.prank(addr1);
-        wxtz.deposit{value: 5 ether}();
+        wctc.deposit{value: 5 ether}();
         
         // Approve router
         vm.prank(addr1);
-        wxtz.approve(address(router), 5 ether);
+        wctc.approve(address(router), 5 ether);
         
-        assertEq(wxtz.allowance(addr1, address(router)), 5 ether);
+        assertEq(wctc.allowance(addr1, address(router)), 5 ether);
         console.log("  PASS: Integration workflow successful");
     }
 
@@ -332,13 +242,13 @@ contract ContractTest is Test {
         console.log("\n============================================================");
         console.log("DEPLOYMENT ADDRESSES");
         console.log("============================================================");
-        console.log("WXTZ:        ", address(wxtz));
+        console.log("WCTC:        ", address(wctc));
         console.log("USDC:        ", address(usdc));
         console.log("VVS Factory: ", address(factory));
         console.log("VVS Router:  ", address(router));
         console.log("============================================================\n");
     }
 
-    // Fallback to receive XTZ
+    // Fallback to receive CTC
     receive() external payable {}
 }

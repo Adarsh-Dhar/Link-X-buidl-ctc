@@ -3,20 +3,20 @@ import { prisma } from "@/lib/db";
 
 export async function POST(request: Request) {
   try {
-    const { wxtzBalance, usdcBalance, wxtzPrice } = await request.json();
+    const { wctcBalance, usdcBalance, wctcPrice } = await request.json();
 
-    if (typeof wxtzBalance !== 'number' || typeof usdcBalance !== 'number') {
+    if (typeof wctcBalance !== 'number' || typeof usdcBalance !== 'number') {
       return NextResponse.json(
         { error: "Invalid balance values" },
         { status: 400 }
       );
     }
 
-    // Get WXTZ/USDC price from price endpoint if not provided
-    let currentPrice = wxtzPrice;
+    // Get WCTC/USDC price from price endpoint if not provided
+    let currentPrice = wctcPrice;
     if (!currentPrice) {
       try {
-        const priceRes = await fetch("http://localhost:3050/market/price/WXTZ-USDC", {
+        const priceRes = await fetch("http://localhost:3050/market/price/WCTC-USDC", {
           cache: "no-store",
           signal: AbortSignal.timeout(3000),
         });
@@ -31,8 +31,8 @@ export async function POST(request: Request) {
     }
 
     // Calculate total portfolio value in USD
-    // totalValueUsd = (wxtzBalance * wxtzPrice) + usdcBalance
-    const totalValueUsd = (wxtzBalance * currentPrice) + usdcBalance;
+    // totalValueUsd = (wctcBalance * wctcPrice) + usdcBalance
+    const totalValueUsd = (wctcBalance * currentPrice) + usdcBalance;
 
     // Skip saving if we don't have a valid portfolio value
     if (!Number.isFinite(totalValueUsd) || totalValueUsd <= 0) {
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     // Create portfolio snapshot
     const snapshot = await prisma.portfolioSnapshot.create({
       data: {
-        wxtzBalance,
+        wctcBalance,
         usdcBalance,
         totalValueUsd,
         timestamp: new Date(),
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       snapshot,
-      wxtzPrice: currentPrice,
+      wctcPrice: currentPrice,
       totalValueUsd,
     });
   } catch (error) {

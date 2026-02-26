@@ -15,11 +15,11 @@ remappings = [
 
 
 [rpc_endpoints]
-etherlink = "https://rpc.cc3-testnet.creditcoin.network"
+creditcoin = "https://rpc.cc3-testnet.creditcoin.network"
 creditcoin_testnet = "https://rpc.testnet3.creditcoin.network"
 creditcoin_mainnet = "https://mainnet3.creditcoin.network"
 
 
 [etherscan]
-etherlink = { key = "any", url = "https://testnet.explorer.etherlink.com/api" }
+creditcoin = { key = "any", url = "https://explorer.creditcoin.network/api" }
 creditcoin_testnet = { key = "${EXPLORER_API_KEY}", url = "https://opentestnet.creditcoin.network/api" }

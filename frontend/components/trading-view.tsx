@@ -6,7 +6,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 import { Badge } from "@/components/ui/badge"
 
 export function TradingView() {
-  const [ticker, setTicker] = useState("WXTZ")
+  const [ticker, setTicker] = useState("WCTC")
   const [currentPrice, setCurrentPrice] = useState(0)
   const [chartData, setChartData] = useState<any[]>([])
   const [predictionData, setPredictionData] = useState<any[]>([])

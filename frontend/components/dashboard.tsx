@@ -8,7 +8,7 @@ interface ChartPoint {
   time: string;
   timestamp?: string;
   value?: number;
-  wxtzBalance?: number;
+  wctcBalance?: number;
   usdcBalance?: number;
 }
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,7 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 
 // Default empty state to prevent UI flickering before load
 const defaultStats = {
-  wxtzBalance: 0,
+  wctcBalance: 0,
   usdcBalance: 0,
   walletBalanceUsd: 0,
   alphaPurchased: 0,
@@ -94,7 +94,7 @@ export default function Dashboard() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Wallet Balance"
-              value={`${stats.wxtzBalance.toFixed(4)} WXTZ • ${stats.usdcBalance.toFixed(2)} USDC`}
+               value={`${stats.wctcBalance.toFixed(4)} WCTC • ${stats.usdcBalance.toFixed(2)} USDC`}
               icon={<Wallet />}
             />
             <StatCard

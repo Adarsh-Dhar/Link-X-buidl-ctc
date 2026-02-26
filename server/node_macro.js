@@ -73,7 +73,7 @@ registerNode({
     description: 'Monitors large-scale economic and physical world data including supply chain health, port congestion, energy grid stability, CPI expectations, and central bank biases for fundamental research.',
     more_context: 'Focuses on global macro, supply chain, port congestion, energy grid, and central bank bias.',
     providerAddress: TREASURY_WALLET,
-    assetCoverage: 'WXTZ/USDC',
+    assetCoverage: 'WCTC/USDC',
     granularity: '1h'
 }).catch(err => console.error('Registration error:', err));
 

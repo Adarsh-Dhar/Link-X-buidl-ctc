@@ -36,7 +36,7 @@ export function useWallet() {
 
       setState({
         address: data.address || null,
-        balance: data.wxtzBalance?.toString?.() ?? String(data.wxtzBalance ?? "0"),
+        balance: data.wctcBalance?.toString?.() ?? String(data.wctcBalance ?? "0"),
         usdcBalance: data.usdcBalance?.toString?.() ?? String(data.usdcBalance ?? "0"),
         isConnected: true,
         isConnecting: false,
@@ -71,7 +71,7 @@ export function useWallet() {
       setState((prev) => ({
         ...prev,
         address: data.address || prev.address,
-        balance: data.wxtzBalance?.toString?.() ?? String(data.wxtzBalance ?? "0"),
+        balance: data.wctcBalance?.toString?.() ?? String(data.wctcBalance ?? "0"),
         usdcBalance: data.usdcBalance?.toString?.() ?? String(data.usdcBalance ?? "0"),
         isConnected: true,
       }))

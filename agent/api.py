@@ -11,11 +11,11 @@ from pathlib import Path
 from pydantic import BaseModel
 
 project_root = Path(__file__).parent.parent
-env_etherlink = project_root / '.env.etherlink'
+env_creditcoin = project_root / '.env.creditcoin'
 env_default = project_root / '.env'
 
-if env_etherlink.exists():
-    load_dotenv(env_etherlink)
+if env_creditcoin.exists():
+    load_dotenv(env_creditcoin)
 else:
     load_dotenv(env_default)
 
@@ -315,10 +315,10 @@ def status():
         if hasattr(wallet, 'address') and wallet.address and hasattr(wallet, 'rpc_url') and wallet.rpc_url:
             is_running = True
             rpc_url = wallet.rpc_url
-            if 'cronos' in rpc_url.lower():
-                network = 'cronos'
-            elif 'etherlink' in rpc_url.lower():
-                network = 'etherlink'
+            if 'creditcoin' in rpc_url.lower():
+                network = 'creditcoin'
+            elif 'creditcoin' in rpc_url.lower():
+                network = 'creditcoin'
             else:
                 network = rpc_url
     return {"status": "online" if is_running else "offline", "network": network}

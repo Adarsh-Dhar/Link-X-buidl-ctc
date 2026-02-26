@@ -1,6 +1,6 @@
 # agent/wallet_manager.py
 """
-WalletManager for Etherlink with x402 payment integration.
+WalletManager for Creditcoin with x402 payment integration.
 Supports simulation mode for testing without real blockchain transactions.
 """
 

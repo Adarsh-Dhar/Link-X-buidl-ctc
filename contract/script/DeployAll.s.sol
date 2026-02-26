@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 
 import "forge-std/Script.sol";
 import { VVSFactory } from "../src/VVSFactory.sol";
-import { EtherlinkVVSRouter } from "../src/VVSRouter.sol";
+import { CreditcoinVVSRouter } from "../src/VVSRouter.sol";
 import { TestCTC } from "../src/TestCTC.sol";
 import { USDC } from "../src/USDC.sol";
 
@@ -21,7 +21,7 @@ contract DeployAll is Script {
         VVSFactory factory = new VVSFactory(msg.sender);
 
         // Deploy VVSRouter with TestCTC
-        EtherlinkVVSRouter router = new EtherlinkVVSRouter(address(factory), address(tctc));
+        CreditcoinVVSRouter router = new CreditcoinVVSRouter(address(factory), address(tctc));
 
         // Log all deployed addresses
         console.log("--- Deployed Contract Addresses ---");

@@ -20,7 +20,7 @@ model Trade {
   id              String   @id @default(uuid())
   
   // Token Details
-  tokenIn         String   // e.g. "XTZ"
+  tokenIn         String   // e.g. "CTC"
   tokenOut        String   // e.g. "USDC"
   amountIn        Float    // Raw amount sent
   amountOut       Float    // Raw amount received
@@ -174,7 +174,7 @@ model PortfolioSnapshot {
   timestamp       DateTime @default(now())
   
   totalValueUsd   Float    // Combined value of all assets
-  wxtzBalance     Float    // WXTZ balance in tokens
+  wctcBalance     Float    // WCTC balance in tokens
   usdcBalance     Float    // USDC balance in stablecoin
   otherBalance    Float    @default(0)
   

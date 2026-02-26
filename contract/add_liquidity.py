@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Add liquidity to USDC/TWXTZ pool
+Add liquidity to USDC/TWCTC pool
 """
 
 import os
@@ -14,10 +14,9 @@ load_dotenv()
 RPC_URL = os.getenv("RPC_URL")
 PRIVATE_KEY = os.getenv("PRIVATE_KEY")
 USDC_ADDR = os.getenv("USDC_CONTRACT")
-WXTZ_ADDR = os.getenv("WXTZ_ADDRESS")
 ROUTER_ADDR = os.getenv("VVS_ROUTER_ADDR")
 
-ERC20_ABI = [
+ERC20_ABI = [ 
     {"constant":False,"inputs":[{"name":"spender","type":"address"},{"name":"value","type":"uint256"}],"name":"approve","outputs":[{"name":"","type":"bool"}],"type":"function"},
     {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
     {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}
@@ -28,35 +27,33 @@ ROUTER_ABI = [
 ]
 
 def main():
-    print("💧 Adding Liquidity to USDC/TWXTZ Pool...")
+    print("💧 Adding Liquidity to USDC/TWCTC Pool...")
     
     print(f"[DEBUG] PRIVATE_KEY: {PRIVATE_KEY}")
     print(f"[DEBUG] USDC_ADDR: {USDC_ADDR}")
-    print(f"[DEBUG] WXTZ_ADDR: {WXTZ_ADDR}")
+    print(f"[DEBUG] WCTC_ADDR: {WCTC_ADDR}")
     print(f"[DEBUG] ROUTER_ADDR: {ROUTER_ADDR}")
     w3 = Web3(Web3.HTTPProvider(RPC_URL))
     account = w3.eth.account.from_key(PRIVATE_KEY)
     print(f"✅ Wallet: {account.address}")
     
-    usdc = w3.eth.contract(address=Web3.to_checksum_address(USDC_ADDR), abi=ERC20_ABI)
-    wxtz = w3.eth.contract(address=Web3.to_checksum_address(WXTZ_ADDR), abi=ERC20_ABI)
+        usdc = w3.eth.contract(address=Web3.to_checksum_address(USDC_ADDR), abi=ERC20_ABI)
+        wctc = w3.eth.contract(address=Web3.to_checksum_address(WCTC_ADDR), abi=ERC20_ABI)
     router = w3.eth.contract(address=Web3.to_checksum_address(ROUTER_ADDR), abi=ROUTER_ABI)
     
     # Check balances
     usdc_balance = usdc.functions.balanceOf(account.address).call()
-    wxtz_balance = wxtz.functions.balanceOf(account.address).call()
+    wctc_balance = wctc.functions.balanceOf(account.address).call()
     usdc_decimals = usdc.functions.decimals().call()
-    wxtz_decimals = wxtz.functions.decimals().call()
+    wctc_decimals = wctc.functions.decimals().call()
     
     print(f"   USDC: {usdc_balance / (10 ** usdc_decimals):.2f}")
-    print(f"   TWXTZ: {wxtz_balance / (10 ** wxtz_decimals):.2f}")
+    print(f"   TWCTC: {wctc_balance / (10 ** wctc_decimals):.2f}")
     
-    # Add 100 USDC + 100 TWXTZ
+    # Add 100 USDC + 100 TWCTC
     usdc_amount = 100 * (10 ** usdc_decimals)
-    wxtz_amount = 100 * (10 ** wxtz_decimals)
-    
-    print(f"\n💧 Adding: 100 USDC + 100 TWXTZ")
-    
+    wctc_amount = 100 * (10 ** wctc_decimals)
+    print(f"\n💧 Adding: 100 USDC + 100 TWCTC")
     nonce = w3.eth.get_transaction_count(account.address)
     
     # Approve USDC
@@ -74,9 +71,9 @@ def main():
     print("✅ USDC approved")
     nonce += 1
     
-    # Approve TWXTZ
-    print("🔐 Approving TWXTZ...")
-    tx = wxtz.functions.approve(Web3.to_checksum_address(ROUTER_ADDR), wxtz_amount * 10).build_transaction({
+    # Approve TWCTC
+    print("🔐 Approving TWCTC...")
+    tx = wctc.functions.approve(Web3.to_checksum_address(ROUTER_ADDR), wctc_amount * 10).build_transaction({
         'from': account.address,
         'nonce': nonce,
         'gas': 2000000,
@@ -86,7 +83,7 @@ def main():
     signed = w3.eth.account.sign_transaction(tx, private_key=PRIVATE_KEY)
     tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
     w3.eth.wait_for_transaction_receipt(tx_hash, timeout=60)
-    print("✅ TWXTZ approved")
+    print("✅ TWCTC approved")
     nonce += 1
     
     # Add liquidity - router will handle token sorting
@@ -94,13 +91,13 @@ def main():
     deadline = int(time.time()) + 600
     
     # Note: Router automatically sorts tokens, so order doesn't matter
-    # But WXTZ < USDC alphabetically, so WXTZ is token0
+    # But WCTC < USDC alphabetically, so WCTC is token0
     tx = router.functions.addLiquidity(
-        Web3.to_checksum_address(WXTZ_ADDR),  # tokenA (will become token0)
+        Web3.to_checksum_address(WCTC_ADDR),  # tokenA (will become token0)
         Web3.to_checksum_address(USDC_ADDR),  # tokenB (will become token1)
-        wxtz_amount,
+        wctc_amount,
         usdc_amount,
-        wxtz_amount * 90 // 100,  # 10% slippage
+        wctc_amount * 90 // 100,  # 10% slippage
         usdc_amount * 90 // 100,
         account.address,
         deadline

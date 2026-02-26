@@ -47,7 +47,7 @@ export default function TopBar() {
         <div className="flex items-center gap-2 text-muted-foreground">
           <Wifi size={16} className="text-secondary" />
           <span className="text-sm">
-            Network: <span className="text-foreground font-semibold">Etherlink</span>
+            Network: <span className="text-foreground font-semibold">Creditcoin</span>
           </span>
         </div>
       </div>
@@ -57,7 +57,7 @@ export default function TopBar() {
           <div className="text-right">
             <div className="text-xs text-muted-foreground">Balance</div>
             <div className="text-sm font-semibold">
-              {parseFloat(balance || "0").toFixed(4)} WXTZ • {parseFloat(usdcBalance || "0").toFixed(2)} USDC
+               {parseFloat(balance || "0").toFixed(4)} WCTC • {parseFloat(usdcBalance || "0").toFixed(2)} USDC
             </div>
           </div>
           <div className="flex items-center gap-2">

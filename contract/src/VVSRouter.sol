@@ -10,7 +10,7 @@ import { VVSLibrary } from "./libraries/VVSLibrary.sol";
 import { TransferHelper } from "./libraries/TransferHelper.sol";
 
 
-contract EtherlinkVVSRouter is IVVSRouter02 {
+contract CreditcoinVVSRouter is IVVSRouter02 {
             function swapExactTokensForTokens(
                 uint amountIn,
                 uint amountOutMin,
@@ -82,7 +82,7 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         address,
         uint
     ) external pure returns (uint) {
-        revert("ETH not supported, use XTZ");
+        revert("ETH not supported, use CTC");
     }
 
     receive() external payable {

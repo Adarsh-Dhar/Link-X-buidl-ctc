@@ -1,11 +1,11 @@
 {
   "mainnet_setup": {
     "chain_id": 25,
-    "rpc_url": "https://rpc.cronos.org",
+    "rpc_url": "https://rpc.creditcoin.network",
     "vvs_router": "0x145677FC4d9b8F19B4172A2b88f7fb1f02fdf220",
     "vvs_factory": "0x3B415c3b34e934C4574CE31b3F708718867BdE07",
     "vvs_token": "0x2D03bECE6747ADC00E1a131BBA1469C15fD11e03",
-    "wcro_address": "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23",
+    "wctc_address": "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23",
     "usdc_contract": "0xc21223249CA28397B4B6541dfFaEcC539BfF0c59"
   },
   "testnet_current": {
@@ -32,7 +32,7 @@
   "to_go_production": {
     "step_1": "Get mainnet funds: CRO + USDC",
     "step_2": "Update .env CHAIN_ID=25",
-    "step_3": "Update .env RPC_URL=https://rpc.cronos.org",
+    "step_3": "Update .env RPC_URL=https://rpc.creditcoin.network",
     "step_4": "Update .env VVS_ROUTER=0x145677FC4d9b8F19B4172A2b88f7fb1f02fdf220",
     "step_5": "Update .env VVS_CONTRACT=0x2D03bECE6747ADC00E1a131BBA1469C15fD11e03",
     "step_6": "Update .env USDC_CONTRACT=0xc21223249CA28397B4B6541dfFaEcC539BfF0c59",
@@ -40,7 +40,7 @@
     "step_8": "Swaps will now execute with real liquidity!"
   },
   "architecture_lesson": {
-    "problem": "Cronos testnet SilverSwap doesn't allow creating new pairs",
+    "problem": "Creditcoin testnet SilverSwap doesn't allow creating new pairs",
     "why": "Likely to prevent spam or has permission checks",
     "solution": "Use existing pairs (found 35+ already exist)",
     "lesson": "Always test with existing infrastructure before custom deployment",

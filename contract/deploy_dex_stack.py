@@ -116,7 +116,7 @@ def main():
     
     # 3. Deploy Router
     print("\n📝 Deploying Router...")
-    with open("/Users/adarsh/Documents/alpha-consumer/contract/out/VVSRouter.sol/EtherlinkVVSRouter.json") as f:
+    with open("/Users/adarsh/Documents/alpha-consumer/contract/out/VVSRouter.sol/CreditcoinVVSRouter.json") as f:
         router_artifact = json.load(f)
     
     # Constructor: address factory__, address WCTC__

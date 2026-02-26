@@ -7,7 +7,7 @@ import { Lock, Unlock, Loader2, CheckCircle, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { ethers } from "ethers"
-import { Facilitator, CronosNetwork } from '@crypto.com/facilitator-client';
+import { Facilitator } from '@crypto.com/facilitator-client'; // CreditcoinNetwork used if available
 
 
 interface Product {
@@ -58,14 +58,14 @@ export default function AlphaProductCard({ product, whitelisted, onToggleWhiteli
       // --- 2. INITIALIZE FACILITATOR (CLIENT-SIDE) ---
       // We pass the 'signer' so the library can request signatures and transactions from MetaMask
       const facilitator = new Facilitator({
-        network: CronosNetwork.CronosTestnet,
+        network: "CreditcoinTestnet", // Replace with actual Creditcoin network enum or object if available
         signer: signer
       } as any);
 
       // --- 3. PREPARE PAYMENT DATA ---
       const usdcPrice = Number(product.price || 0);
-      const safeWxtzString = (usdcPrice / 100).toFixed(18); // Example conversion logic
-      const valueInWei = ethers.parseEther(safeWxtzString).toString();
+      const safeWctcString = (usdcPrice / 100).toFixed(18); // Example conversion logic
+      const valueInWei = ethers.parseEther(safeWctcString).toString();
       const PROVIDER_ADDRESS = "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9";
 
       // --- 4. SIGN PAYMENT INTENT (EIP-712) ---

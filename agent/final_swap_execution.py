@@ -192,7 +192,7 @@ try:
         tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
         
         print(f"\n  TX: {tx_hash.hex()}")
-        print(f"  Explorer: https://explorer.etherlink.com/testnet/tx/{tx_hash.hex()}")
+        print(f"  Explorer: https://explorer.creditcoin.network/tx/{tx_hash.hex()}")
         print(f"  Waiting for confirmation...")
         
         receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
@@ -252,7 +252,7 @@ print("  - SilverSwap testnet factory: Already created 35+ pairs\n")
 print("Next Steps:")
 print("  OPTION A: Continue Development (Recommended)")
 print("  - Use mock pricing for agent testing")
-print("  - Deploy to Etherlink Mainnet when ready")
+    print("  - Deploy to Creditcoin Mainnet when ready")
 print("  - Get mainnet CRO + USDC from exchange")
 print("  - Update .env with mainnet RPC")
 print("  - Agent will work with real liquidity on mainnet VVS\n")

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { createThirdwebClient } from 'thirdweb';
 import { facilitator as thirdwebFacilitator, settlePayment } from 'thirdweb/x402';
-import { etherlinkShadownet } from 'thirdweb/chains';
+// import { creditcoinTestnet } from 'thirdweb/chains';
 
 
 const client = createThirdwebClient({
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
       resourceUrl: `http://localhost:4001/api/${node.id}`,
       method: 'GET',
       paymentData: JSON.stringify({ typedData, signature }),
-      network: etherlinkShadownet,
+      network: 'creditcoinTestnet',
       price: priceAmount,
     });
 

@@ -97,7 +97,7 @@ export async function POST(req: NextRequest, { params }: { params: { nodeId: str
     }, { status: 402 });
   }
 
-  // TODO: Verify tx hash on Etherlink blockchain
+  // TODO: Verify tx hash on Creditcoin blockchain
   // For now, accept any tx hash format that looks valid (0x + 64 hex chars)
   const isValidTxHash = /^0x[a-fA-F0-9]{64}$/.test(paymentProof);
   if (!isValidTxHash) {

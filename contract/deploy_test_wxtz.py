@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Deploy a new test WXTZ token that YOU control and can mint freely.
+Deploy a new test WCTC token that YOU control and can mint freely.
 Then update the .env to use this new token.
 """
 
@@ -28,7 +28,7 @@ TOKEN_ABI = [
 ]
 
 def main():
-    print("🏗️  Deploying Test WXTZ Token (that you can mint)...")
+    print("🏗️  Deploying Test WCTC Token (that you can mint)...")
     
     w3 = Web3(Web3.HTTPProvider(RPC_URL))
     if not w3.is_connected():
@@ -36,23 +36,24 @@ def main():
         return 1
     
     account = w3.eth.account.from_key(PRIVATE_KEY)
-    print(f"✅ Deployer: {account.address}")
+        Deploy a new test WCTC token that YOU control and can mint freely.
     
     # Deploy simple ERC20
-    print("\n📝 Deploying TestWXTZ contract...")
+    print("\n📝 Deploying TestWCTC contract...")
     nonce = w3.eth.get_transaction_count(account.address)
     
     # Constructor parameters: name, symbol
     from eth_abi import encode
-    constructor_args = encode(['string', 'string'], ['Test Wrapped XTZ', 'TWXTZ'])
+    constructor_args = encode(['string', 'string'], ['Test Wrapped CTC', 'TWCTC'])
     
     deploy_tx = {
         'from': account.address,
+            print("\n📝 Deploying TestWCTC contract...")
         'data': TOKEN_BYTECODE + constructor_args.hex(),
         'nonce': nonce,
         'gas': 2000000,
         'gasPrice': int(w3.eth.gas_price * 1.2),
-        'chainId': w3.eth.chain_id
+            constructor_args = encode(['string', 'string'], ['Test Wrapped CTC', 'TWCTC'])
     }
     
     signed = w3.eth.account.sign_transaction(deploy_tx, private_key=PRIVATE_KEY)
@@ -65,18 +66,18 @@ def main():
         return 1
     
     token_address = receipt['contractAddress']
-    print(f"✅ TestWXTZ deployed at: {token_address}")
+    print(f"✅ TestWCTC deployed at: {token_address}")
     
     # Mint 1000 tokens
-    print(f"\n🪙 Minting 1000 TWXTZ to your wallet...")
+    print(f"\n🪙 Minting 1000 TWCTC to your wallet...")
     token = w3.eth.contract(address=token_address, abi=TOKEN_ABI)
     
     nonce += 1
     mint_tx = token.functions.mint(w3.to_wei(1000, 'ether')).build_transaction({
-        'from': account.address,
+            print(f"✅ TestWCTC deployed at: {token_address}")
         'nonce': nonce,
         'gas': 500000,
-        'gasPrice': int(w3.eth.gas_price * 1.2),
+            print(f"\n🪙 Minting 1000 TWCTC to your wallet...")
         'chainId': w3.eth.chain_id
     })
     
@@ -86,7 +87,7 @@ def main():
     
     if receipt['status'] == 1:
         balance = token.functions.balanceOf(account.address).call()
-        print(f"✅ Minted! Balance: {w3.from_wei(balance, 'ether')} TWXTZ")
+        print(f"✅ Minted! Balance: {w3.from_wei(balance, 'ether')} TWCTC")
     else:
         print("❌ Mint failed")
         return 1
@@ -94,14 +95,14 @@ def main():
     # Update .env
     print(f"\n📝 Updating .env file...")
     env_path = "/Users/adarsh/Documents/alpha-consumer/.env"
-    set_key(env_path, "WXTZ_ADDRESS", token_address)
-    print(f"   WXTZ_ADDRESS={token_address}")
+                print(f"✅ Minted! Balance: {w3.from_wei(balance, 'ether')} TWCTC")
+        print(f"   WCTC_ADDRESS={token_address}")
     print("\n✅ Setup complete!")
     print("\n💡 Next steps:")
     print("   1. Run: python check_and_add_liquidity.py")
     print("   2. Then: ./start_all.sh")
     
     return 0
-
+            set_key(env_path, "WCTC_ADDRESS", token_address)
 if __name__ == "__main__":
     sys.exit(main())

@@ -12,7 +12,7 @@ let nodeState = {
     id: "sentiment-node-uuid",
     title: "Alternative Intelligence & Sentiment",
     description: "This node specializes in quantifying the 'human element' of the market by aggregating data from social platforms to produce a highly bullish or bearish sentiment score. It tracks social velocity changes, web traffic indices, and even simulated satellite retail occupancy data to provide a holistic view of asset demand. With an 85% quality score, it helps traders understand the psychological momentum behind price action beyond traditional chart-based technical analysis.",
-    more_context: "Focuses on WXTZ/USDC social velocity, web traffic, and behavioral sentiment.",
+    more_context: "Focuses on WCTC/USDC social velocity, web traffic, and behavioral sentiment.",
     ratings: 85,
     data: {},
     timestamp: Date.now()
@@ -68,9 +68,9 @@ registerNode({
     price: 0.45,
     ratings: 85,
     description: "Quantifies the 'human element' of the market by aggregating data from social platforms to produce highly bullish or bearish sentiment scores. Tracks social velocity changes, web traffic indices, and simulated satellite retail occupancy data.",
-    more_context: 'Focuses on WXTZ/USDC social velocity, web traffic, and behavioral sentiment.',
+    more_context: 'Focuses on WCTC/USDC social velocity, web traffic, and behavioral sentiment.',
     providerAddress: TREASURY_WALLET,
-    assetCoverage: 'WXTZ/USDC',
+    assetCoverage: 'WCTC/USDC',
     granularity: '1m'
 }).catch(err => console.error('Registration error:', err));
 

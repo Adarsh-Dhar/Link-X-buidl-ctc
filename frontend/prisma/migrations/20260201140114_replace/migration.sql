@@ -2,7 +2,7 @@
   Warnings:
 
   - You are about to drop the column `croBalance` on the `PortfolioSnapshot` table. All the data in the column will be lost.
-  - Added the required column `wxtzBalance` to the `PortfolioSnapshot` table without a default value. This is not possible if the table is not empty.
+  - Added the required column `wctcBalance` to the `PortfolioSnapshot` table without a default value. This is not possible if the table is not empty.
 
 */
 -- RedefineTables
@@ -12,7 +12,7 @@ CREATE TABLE "new_PortfolioSnapshot" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "timestamp" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "totalValueUsd" REAL NOT NULL,
-    "wxtzBalance" REAL NOT NULL,
+    "wctcBalance" REAL NOT NULL,
     "usdcBalance" REAL NOT NULL,
     "otherBalance" REAL NOT NULL DEFAULT 0,
     "alphaCount" INTEGER NOT NULL DEFAULT 0
