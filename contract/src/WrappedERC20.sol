@@ -8,6 +8,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 /// @dev Can be minted and burned only by the bridge
 contract WrappedERC20 is ERC20 {
     address public immutable bridge;
+    address public owner;
     uint8 private immutable _tokenDecimals;
 
     /// @param _bridge responsible for minting and burning the wrapped token
@@ -16,13 +17,18 @@ contract WrappedERC20 is ERC20 {
     /// @param _decimals number of decimals of the original token
     constructor(address _bridge, string memory _name, string memory _symbol, uint8 _decimals) ERC20(_name, _symbol) {
         require(_bridge != address(0), "WrappedERC20: invalid bridge");
-
         bridge = _bridge;
+        owner = msg.sender;
         _tokenDecimals = _decimals;
     }
 
     modifier onlyBridge() {
         require(msg.sender == bridge, "WrappedERC20: caller is not the bridge");
+        _;
+    }
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "WrappedERC20: caller is not the owner");
         _;
     }
 
@@ -37,6 +43,11 @@ contract WrappedERC20 is ERC20 {
     /// @dev called only by the bridge
 
     function mint(address _to, uint256 _amount) external virtual onlyBridge {
+        _mint(_to, _amount);
+    }
+
+    /// @notice Owner mint function for testing and admin
+    function ownerMint(address _to, uint256 _amount) external onlyOwner {
         _mint(_to, _amount);
     }
 

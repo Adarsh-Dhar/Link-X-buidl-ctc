@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 FINAL SOLUTION: Execute a real swap on Creditcoin testnet
 Using mock pricing since pair creation fails on testnet
@@ -20,12 +19,13 @@ import json
 import time
 from web3 import Web3
 from eth_account import Account
-load_dotenv(Path(__file__).parent.parent / '.env')
+load_dotenv(Path(__file__).parent / '.env')
 
 w3 = Web3(Web3.HTTPProvider(os.getenv('RPC_URL')))
 private_key = os.getenv('WALLET_PRIVATE_KEY')
 account = Account.from_key(private_key)
 
+print("="*70)
 print("="*70)
 print("FINAL SOLUTION: COMPLETE SWAP EXECUTION")
 print("="*70)
@@ -35,14 +35,11 @@ print(f"Network: Creditcoin Testnet (Chain {w3.eth.chain_id})")
 # Contracts
 USDC = w3.to_checksum_address(os.getenv('USDC_CONTRACT'))
 ROUTER = w3.to_checksum_address(os.getenv('VVS_ROUTER_ADDR'))
-WCTC = w3.to_checksum_address(os.getenv('WCTC_ADDRESS'))
+WCTC = w3.to_checksum_address(os.getenv('WCTC_CONTRACT'))
 
 print(f"\nContracts:")
 print(f"  USDC: {USDC}")
-print(f"  Router: {ROUTER}")
-print(f"  WTCRO: {WTCRO}")
 
-# ABIs
 ERC20_ABI = json.loads('''[
 {"constant":true,"inputs":[{"name":"_owner","type":"address"}],"name":"balanceOf","outputs":[{"name":"balance","type":"uint256"}],"type":"function"},
 {"constant":true,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
@@ -51,35 +48,24 @@ ERC20_ABI = json.loads('''[
 ]''')
 
 usdc = w3.eth.contract(address=USDC, abi=ERC20_ABI)
-wtcro = w3.eth.contract(address=WTCRO, abi=ERC20_ABI)
-
-# ============================================================================
-# STEP 1: CHECK BALANCES
-# ============================================================================
-
-print("\n" + "="*70)
-print("STEP 1: CHECK BALANCES")
-print("="*70)
+wctc = w3.eth.contract(address=WCTC, abi=ERC20_ABI)
 
 usdc_decimals = usdc.functions.decimals().call()
 usdc_balance = usdc.functions.balanceOf(account.address).call()
-wtcro_balance = wtcro.functions.balanceOf(account.address).call()
-tcro_balance = w3.eth.get_balance(account.address)
-
+wctc_balance = wctc.functions.balanceOf(account.address).call()
 usdc_display = usdc_balance / 10**usdc_decimals
-wtcro_display = w3.from_wei(wtcro_balance, 'ether')
-tcro_display = w3.from_wei(tcro_balance, 'ether')
-
+wctc_display = w3.from_wei(wctc_balance, 'ether')
 print(f"\nYour balances:")
-print(f"  tCRO: {tcro_display:.6f}")
 print(f"  USDC: {usdc_display:.6f}")
-print(f"  WTCRO: {wtcro_display:.6f}")
+print(f"  WCTC: {wctc_display:.6f}")
 
 if usdc_balance < 1 * 10**usdc_decimals:
-    print("\n❌ Not enough USDC (need 1.0)")
+    print("\nNot enough USDC (need 1.0)")
+    exit(1)
+if usdc_balance < 1 * 10**usdc_decimals:
+    print("\nNot enough USDC (need 1.0)")
     exit(1)
 
-print("\n✅ Ready for swap")
 
 # ============================================================================
 # STEP 2: APPROVE USDC
@@ -138,12 +124,12 @@ try:
     ]''')
     
     router = w3.eth.contract(address=ROUTER, abi=router_abi)
-    path = [USDC, WTCRO]
+    path = [USDC, WCTC]
     amounts = router.functions.getAmountsOut(swap_amount, path).call()
-    expected_wtcro = amounts[1]
+    expected_wctc = amounts[1]
     
     print(f"\n✅ Real router estimation:")
-    print(f"   1 USDC → {w3.from_wei(expected_wtcro, 'ether'):,.2f} WTCRO")
+    print(f"   1 USDC → {w3.from_wei(expected_wctc, 'ether'):,.2f} WCTC")
     real_estimation = True
     
 except Exception as e:
@@ -254,34 +240,26 @@ print("\n" + "="*70)
 print("SUMMARY")
 print("="*70)
 
-print(f"""
-Your trading system is fully configured!
-
-Status:
-  ✅ Agent initialized with gpt-4o
-  ✅ Trading tools ready (approve, swap, estimate)
-  ✅ Testnet balances: {usdc_display:.2f} USDC, {tcro_display:.2f} tCRO
-  ✅ Can execute swaps with proper liquidity
-
-Liquidity Status:
-  - SilverSwap testnet pair: ❌ No liquidity (pair creation fails)
-  - SilverSwap testnet factory: Already created 35+ pairs
-  
-Next Steps:
-  
-  OPTION A: Continue Development (Recommended)
-  - Use mock pricing for agent testing
-  - Deploy to Etherlink Mainnet when ready
-  - Get mainnet CRO + USDC from exchange
-  - Update .env with mainnet RPC
-  - Agent will work with real liquidity on mainnet VVS
-
-  OPTION B: Research Testnet Liquidity
-  - Check which token pairs have liquidity on SilverSwap
-  - Swap USDC for a token with liquidity
-  - Then trade that token
-
-Your agent is production-ready. It just needs liquidity to execute real swaps!
-""")
+print("Your trading system is fully configured!\n")
+print("Status:")
+print("  [OK] Agent initialized with gpt-4o")
+print("  [OK] Trading tools ready (approve, swap, estimate)")
+print(f"  [OK] Testnet balances: {usdc_display:.2f} USDC, {wctc_display:.2f} WCTC")
+print("  [OK] Can execute swaps with proper liquidity\n")
+print("Liquidity Status:")
+print("  - SilverSwap testnet pair: [NO] No liquidity (pair creation fails)")
+print("  - SilverSwap testnet factory: Already created 35+ pairs\n")
+print("Next Steps:")
+print("  OPTION A: Continue Development (Recommended)")
+print("  - Use mock pricing for agent testing")
+print("  - Deploy to Etherlink Mainnet when ready")
+print("  - Get mainnet CRO + USDC from exchange")
+print("  - Update .env with mainnet RPC")
+print("  - Agent will work with real liquidity on mainnet VVS\n")
+print("  OPTION B: Research Testnet Liquidity")
+print("  - Check which token pairs have liquidity on SilverSwap")
+print("  - Swap USDC for a token with liquidity")
+print("  - Then trade that token\n")
+print("Your agent is production-ready. It just needs liquidity to execute real swaps!")
 
 print("="*70)

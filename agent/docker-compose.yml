@@ -13,7 +13,7 @@ services:
       
       # --- NETWORK CONFIGURATION ---
       - GITHUB_TOKEN=${GITHUB_TOKEN}
-      - RPC_URL=https://node.shadownet.etherlink.com
+      - RPC_URL=https://rpc.cc3-testnet.creditcoin.network
       
       # --- CONNECTION TO YOUR SERVER ---
       # If running locally, use 'host.docker.internal' to reach your laptop

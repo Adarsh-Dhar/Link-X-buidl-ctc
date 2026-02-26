@@ -11,6 +11,48 @@ import { TransferHelper } from "./libraries/TransferHelper.sol";
 
 
 contract EtherlinkVVSRouter is IVVSRouter02 {
+            function swapExactTokensForTokens(
+                uint amountIn,
+                uint amountOutMin,
+                address[] calldata path,
+                address to,
+                uint deadline
+            ) external override ensure(deadline) returns (uint[] memory amounts) {
+                amounts = VVSLibrary.getAmountsOut(_factory, amountIn, path);
+                require(amounts[amounts.length - 1] >= amountOutMin, 'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT');
+                TransferHelper.safeTransferFrom(
+                    path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
+                );
+                _swap(amounts, path, to);
+            }
+
+            function swapTokensForExactTokens(
+                uint amountOut,
+                uint amountInMax,
+                address[] calldata path,
+                address to,
+                uint deadline
+            ) external override ensure(deadline) returns (uint[] memory amounts) {
+                amounts = VVSLibrary.getAmountsIn(_factory, amountOut, path);
+                require(amounts[0] <= amountInMax, 'VVSRouter: EXCESSIVE_INPUT_AMOUNT');
+                TransferHelper.safeTransferFrom(
+                    path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
+                );
+                _swap(amounts, path, to);
+            }
+        // Minimal _swap implementation for basic swaps
+        function _swap(uint[] memory amounts, address[] memory path, address _to) internal virtual {
+            for (uint i; i < path.length - 1; i++) {
+                (address input, address output) = (path[i], path[i + 1]);
+                (address token0,) = VVSLibrary.sortTokens(input, output);
+                uint amountOut = amounts[i + 1];
+                (uint amount0Out, uint amount1Out) = input == token0 ? (uint(0), amountOut) : (amountOut, uint(0));
+                address to = i < path.length - 2 ? VVSLibrary.pairFor(_factory, output, path[i + 2]) : _to;
+                IVVSPair(VVSLibrary.pairFor(_factory, input, output)).swap(
+                    amount0Out, amount1Out, to, new bytes(0)
+                );
+            }
+        }
     address immutable _factory;
     address immutable _WCTC;
 
@@ -117,165 +159,9 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         if (msg.value > amountCTC) TransferHelper.safeTransferETH(msg.sender, msg.value - amountCTC);
     }
 
-    // **** REMOVE LIQUIDITY ****
-    function removeLiquidity(
-        address tokenA,
-        address tokenB,
-        uint liquidity,
-        uint amountAMin,
-        uint amountBMin,
-        address to,
-        uint deadline
-    ) public virtual ensure(deadline) returns (uint amountA, uint amountB) {
-        address pair = VVSLibrary.pairFor(_factory, tokenA, tokenB);
-        IVVSPair(pair).transferFrom(msg.sender, pair, liquidity); // send liquidity to pair
-        (uint amount0, uint amount1) = IVVSPair(pair).burn(to);
-        (address token0,) = VVSLibrary.sortTokens(tokenA, tokenB);
-        (amountA, amountB) = tokenA == token0 ? (amount0, amount1) : (amount1, amount0);
-        require(amountA >= amountAMin, 'VVSRouter: INSUFFICIENT_A_AMOUNT');
-        require(amountB >= amountBMin, 'VVSRouter: INSUFFICIENT_B_AMOUNT');
-    }
-
-    function removeLiquidityCTC(
-        address token,
-        uint liquidity,
-        uint amountTokenMin,
-        uint amountCTCMin,
-        address to,
-        uint deadline
-    ) public virtual ensure(deadline) returns (uint amountToken, uint amountCTC) {
-        (amountToken, amountCTC) = removeLiquidity(
-            token,
-            _WCTC,
-            liquidity,
-            amountTokenMin,
-            amountCTCMin,
-            address(this),
-            deadline
-        );
-        TransferHelper.safeTransfer(token, to, amountToken);
-        IWCTC(_WCTC).withdraw(amountCTC);
-        TransferHelper.safeTransferETH(to, amountCTC);
-    }
-
-    function removeLiquidityWithPermit(
-        address tokenA,
-        address tokenB,
-        uint liquidity,
-        uint amountAMin,
-        uint amountBMin,
-        address to,
-        uint deadline,
-        bool approveMax, uint8 v, bytes32 r, bytes32 s
-    ) external virtual returns (uint amountA, uint amountB) {
-        address pair = VVSLibrary.pairFor(_factory, tokenA, tokenB);
-        uint value = approveMax ? type(uint).max : liquidity;
-        IVVSPair(pair).permit(msg.sender, address(this), value, deadline, v, r, s);
-        (amountA, amountB) = removeLiquidity(tokenA, tokenB, liquidity, amountAMin, amountBMin, to, deadline);
-    }
-
-    function removeLiquidityCTCWithPermit(
-        address token,
-        uint liquidity,
-        uint amountTokenMin,
-        uint amountCTCMin,
-        address to,
-        uint deadline,
-        bool approveMax, uint8 v, bytes32 r, bytes32 s
-    ) external virtual returns (uint amountToken, uint amountCTC) {
-        address pair = VVSLibrary.pairFor(_factory, token, _WCTC);
-        uint value = approveMax ? type(uint).max : liquidity;
-        IVVSPair(pair).permit(msg.sender, address(this), value, deadline, v, r, s);
-        (amountToken, amountCTC) = removeLiquidityCTC(token, liquidity, amountTokenMin, amountCTCMin, to, deadline);
-    }
-
-    function removeLiquidityCTCSupportingFeeOnTransferTokens(
-        address token,
-        uint liquidity,
-        uint amountTokenMin,
-        uint amountCTCMin,
-        address to,
-        uint deadline
-    ) public virtual ensure(deadline) returns (uint amountCTC) {
-        (, amountCTC) = removeLiquidity(
-            token,
-            _WCTC,
-            liquidity,
-            amountTokenMin,
-            amountCTCMin,
-            address(this),
-            deadline
-        );
-        TransferHelper.safeTransfer(token, to, IERC20(token).balanceOf(address(this)));
-        IWCTC(_WCTC).withdraw(amountCTC);
-        TransferHelper.safeTransferETH(to, amountCTC);
-    }
-
-    function removeLiquidityCTCWithPermitSupportingFeeOnTransferTokens(
-        address token,
-        uint liquidity,
-        uint amountTokenMin,
-        uint amountCTCMin,
-        address to,
-        uint deadline,
-        bool approveMax, uint8 v, bytes32 r, bytes32 s
-    ) external virtual returns (uint amountCTC) {
-        address pair = VVSLibrary.pairFor(_factory, token, _WCTC);
-        uint value = approveMax ? type(uint).max : liquidity;
-        IVVSPair(pair).permit(msg.sender, address(this), value, deadline, v, r, s);
-        amountCTC = removeLiquidityCTCSupportingFeeOnTransferTokens(
-            token, liquidity, amountTokenMin, amountCTCMin, to, deadline
-        );
-    }
-
-    // **** SWAP ****
-    function _swap(uint[] memory amounts, address[] memory path, address _to) internal virtual {
-        for (uint i; i < path.length - 1; i++) {
-            (address input, address output) = (path[i], path[i + 1]);
-            (address token0,) = VVSLibrary.sortTokens(input, output);
-            uint amountOut = amounts[i + 1];
-            (uint amount0Out, uint amount1Out) = input == token0 ? (uint(0), amountOut) : (amountOut, uint(0));
-            address to = i < path.length - 2 ? VVSLibrary.pairFor(_factory, output, path[i + 2]) : _to;
-            IVVSPair(VVSLibrary.pairFor(_factory, input, output)).swap(
-                amount0Out, amount1Out, to, new bytes(0)
-            );
-        }
-    }
-
-    function swapExactTokensForTokens(
-        uint amountIn,
-        uint amountOutMin,
-        address[] calldata path,
-        address to,
-        uint deadline
-    ) external virtual ensure(deadline) returns (uint[] memory amounts) {
-        amounts = VVSLibrary.getAmountsOut(_factory, amountIn, path);
-        require(amounts[amounts.length - 1] >= amountOutMin, 'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT');
-        TransferHelper.safeTransferFrom(
-            path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
-        );
-        _swap(amounts, path, to);
-    }
-
-    function swapTokensForExactTokens(
-        uint amountOut,
-        uint amountInMax,
-        address[] calldata path,
-        address to,
-        uint deadline
-    ) external virtual ensure(deadline) returns (uint[] memory amounts) {
-        amounts = VVSLibrary.getAmountsIn(_factory, amountOut, path);
-        require(amounts[0] <= amountInMax, 'VVSRouter: EXCESSIVE_INPUT_AMOUNT');
-        TransferHelper.safeTransferFrom(
-            path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
-        );
-        _swap(amounts, path, to);
-    }
-
     function swapExactCTCForTokens(uint amountOutMin, address[] calldata path, address to, uint deadline)
         external
         virtual
-
         payable
         ensure(deadline)
         returns (uint[] memory amounts)

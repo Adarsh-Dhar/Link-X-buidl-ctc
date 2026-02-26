@@ -54,7 +54,7 @@ def add_spend(amount):
 class WalletManager:
     def __init__(self, private_key=None, rpc_url=None):
         self.private_key = private_key or os.getenv("WALLET_PRIVATE_KEY")
-        self.rpc_url = rpc_url or os.getenv("RPC_URL", "https://node.shadownet.etherlink.com")
+        self.rpc_url = rpc_url or os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network")
         self.simulation_mode = os.getenv("SIMULATION_MODE", "false").lower() == "true"
         # Map token addresses from environment
         usdc_addr = os.getenv("USDC_ADDRESS") or os.getenv("USDC_CONTRACT")

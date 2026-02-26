@@ -8,11 +8,12 @@ import sys
 from web3 import Web3
 from dotenv import load_dotenv
 
-load_dotenv()
+from pathlib import Path
+load_dotenv(Path(__file__).parent.parent / 'agent/.env')
 
-RPC_URL = os.getenv("RPC_URL", "https://node.shadownet.etherlink.com")
-PRIVATE_KEY = os.getenv("PRIVATE_KEY")
-WCTC_ADDR = os.getenv("WCTC_ADDRESS")
+RPC_URL = os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network")
+PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
+WCTC_ADDR = os.getenv("WCTC_CONTRACT")
 
 # Try different mint function signatures
 WCTC_ABI = [
@@ -35,36 +36,36 @@ def main():
     account = w3.eth.account.from_key(PRIVATE_KEY)
     print(f"✅ Connected. Wallet: {account.address}")
     
-    wxtz = w3.eth.contract(address=Web3.to_checksum_address(WXTZ_ADDR), abi=WXTZ_ABI)
+    wctc = w3.eth.contract(address=Web3.to_checksum_address(WCTC_ADDR), abi=WCTC_ABI)
     
     # Check if we're the owner
     try:
-        owner = wxtz.functions.owner().call()
+        owner = wctc.functions.owner().call()
         print(f"   Contract Owner: {owner}")
         if owner.lower() != account.address.lower():
-            print(f"   ⚠️  You are not the owner. Only owner can mint.")
+            print(f"   Only owner can mint.")
     except:
-        print("   ⚠️  Contract may not have owner() function")
+        print("   Contract may not have owner() function")
     
     # Check current balance
     try:
-        balance = wxtz.functions.balanceOf(account.address).call()
-        decimals = wxtz.functions.decimals().call()
-        print(f"   Current WXTZ: {balance / (10 ** decimals):.2f}")
+        balance = wctc.functions.balanceOf(account.address).call()
+        decimals = wctc.functions.decimals().call()
+        print(f"   Current WCTC: {balance / (10 ** decimals):.2f}")
     except Exception as e:
         print(f"   Could not check balance: {e}")
         decimals = 18
     
-    # Try to mint 100 WXTZ
+    # Try to mint 100 WCTC
     amount = 100 * (10 ** decimals)
-    print(f"\n🪙 Attempting to mint {100} WXTZ...")
+    print(f"\nAttempting to mint {100} WCTC...")
     
     nonce = w3.eth.get_transaction_count(account.address)
     
     # Try mint(uint256)
     try:
         print("   Trying mint(amount)...")
-        mint_tx = wxtz.functions.mint(amount).build_transaction({
+        mint_tx = wctc.functions.mint(amount).build_transaction({
             'from': account.address,
             'nonce': nonce,
             'gas': 2000000,
@@ -74,7 +75,7 @@ def main():
         
         signed = w3.eth.account.sign_transaction(mint_tx, private_key=PRIVATE_KEY)
         tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
-        print(f"   ⏳ TX: {tx_hash.hex()}")
+        print(f"   TX: {tx_hash.hex()}")
         receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
         
         if receipt['status'] == 1:

@@ -12,7 +12,7 @@ from dotenv import load_dotenv, set_key
 
 load_dotenv()
 
-RPC_URL = os.getenv("RPC_URL", "https://node.shadownet.etherlink.com")
+RPC_URL = os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network")
 PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
 
 # Simple ERC20 with public mint

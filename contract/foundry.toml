@@ -4,7 +4,7 @@ out = "out"
 libs = ["lib"]
 optimizer = true
 optimizer_runs = 200
-via_ir = true
+via_ir = false
 
 evm_version = "london"
 
@@ -15,7 +15,7 @@ remappings = [
 
 
 [rpc_endpoints]
-etherlink = "https://node.shadownet.etherlink.com"
+etherlink = "https://rpc.cc3-testnet.creditcoin.network"
 creditcoin_testnet = "https://rpc.testnet3.creditcoin.network"
 creditcoin_mainnet = "https://mainnet3.creditcoin.network"
 
