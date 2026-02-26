@@ -5,7 +5,7 @@ import { IVVSRouter02 } from "./interfaces/IVVSRouter02.sol";
 import { IVVSFactory } from "./interfaces/IVVSFactory.sol";
 import { IVVSPair } from "./interfaces/IVVSPair.sol";
 import { IERC20 } from "./interfaces/IERC20.sol";
-import { IWCTC } from "./interfaces/IWCTC.sol";
+import { ITestCTC } from "./interfaces/ITestCTC.sol";
 import { VVSLibrary } from "./libraries/VVSLibrary.sol";
 import { TransferHelper } from "./libraries/TransferHelper.sol";
 
@@ -54,10 +54,10 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
             }
         }
     address immutable _factory;
-    address immutable _WCTC;
+    address immutable _TCTC;
 
-    function WCTC() public view returns (address) {
-        return _WCTC;
+    function TCTC() public view returns (address) {
+        return _TCTC;
     }
 
     modifier ensure(uint deadline) {
@@ -65,9 +65,9 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         _;
     }
 
-    constructor(address factory__, address WCTC__) {
+    constructor(address factory__, address TCTC__) {
         _factory = factory__;
-        _WCTC = WCTC__;
+        _TCTC = TCTC__;
     }
 
     function factory() external view returns (address) {
@@ -86,7 +86,7 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
     }
 
     receive() external payable {
-        assert(msg.sender == _WCTC);
+        // Optionally handle native CTC receipt
     }
 
     // **** ADD LIQUIDITY ****
@@ -145,16 +145,16 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
     ) external virtual payable ensure(deadline) returns (uint amountToken, uint amountCTC, uint liquidity) {
         (amountToken, amountCTC) = _addLiquidity(
             token,
-            _WCTC,
+            _TCTC,
             amountTokenDesired,
             msg.value,
             amountTokenMin,
             amountCTCMin
         );
-        address pair = VVSLibrary.pairFor(_factory, token, _WCTC);
+        address pair = VVSLibrary.pairFor(_factory, token, _TCTC);
         TransferHelper.safeTransferFrom(token, msg.sender, pair, amountToken);
-        IWCTC(_WCTC).deposit{value: amountCTC}();
-        assert(IWCTC(_WCTC).transfer(pair, amountCTC));
+        ITestCTC(_TCTC).mint(msg.sender, amountCTC);
+        assert(IERC20(_TCTC).transfer(pair, amountCTC));
         liquidity = IVVSPair(pair).mint(to);
         if (msg.value > amountCTC) TransferHelper.safeTransferETH(msg.sender, msg.value - amountCTC);
     }
@@ -166,66 +166,19 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         ensure(deadline)
         returns (uint[] memory amounts)
     {
-        require(path[0] == _WCTC, 'VVSRouter: INVALID_PATH');
+        require(path[0] == _TCTC, 'VVSRouter: INVALID_PATH');
         amounts = VVSLibrary.getAmountsOut(_factory, msg.value, path);
         require(amounts[amounts.length - 1] >= amountOutMin, 'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT');
-        IWCTC(_WCTC).deposit{value: amounts[0]}();
-        assert(IWCTC(_WCTC).transfer(VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]));
+        ITestCTC(_TCTC).mint(msg.sender, amounts[0]);
+        assert(IERC20(_TCTC).transfer(VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]));
         _swap(amounts, path, to);
     }
 
-    function swapTokensForExactCTC(uint amountOut, uint amountInMax, address[] calldata path, address to, uint deadline)
-        external
-        virtual
+    // Removed swapTokensForExactCTC as TestCTC does not wrap/unwrap
 
-        ensure(deadline)
-        returns (uint[] memory amounts)
-    {
-        require(path[path.length - 1] == _WCTC, 'VVSRouter: INVALID_PATH');
-        amounts = VVSLibrary.getAmountsIn(_factory, amountOut, path);
-        require(amounts[0] <= amountInMax, 'VVSRouter: EXCESSIVE_INPUT_AMOUNT');
-        TransferHelper.safeTransferFrom(
-            path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
-        );
-        _swap(amounts, path, address(this));
-        IWCTC(_WCTC).withdraw(amounts[amounts.length - 1]);
-        TransferHelper.safeTransferETH(to, amounts[amounts.length - 1]);
-    }
+    // Removed swapExactTokensForCTC as TestCTC does not wrap/unwrap
 
-    function swapExactTokensForCTC(uint amountIn, uint amountOutMin, address[] calldata path, address to, uint deadline)
-        external
-        virtual
-
-        ensure(deadline)
-        returns (uint[] memory amounts)
-    {
-        require(path[path.length - 1] == _WCTC, 'VVSRouter: INVALID_PATH');
-        amounts = VVSLibrary.getAmountsOut(_factory, amountIn, path);
-        require(amounts[amounts.length - 1] >= amountOutMin, 'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT');
-        TransferHelper.safeTransferFrom(
-            path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]
-        );
-        _swap(amounts, path, address(this));
-        IWCTC(_WCTC).withdraw(amounts[amounts.length - 1]);
-        TransferHelper.safeTransferETH(to, amounts[amounts.length - 1]);
-    }
-
-    function swapCTCForExactTokens(uint amountOut, address[] calldata path, address to, uint deadline)
-        external
-        virtual
-
-        payable
-        ensure(deadline)
-        returns (uint[] memory amounts)
-    {
-        require(path[0] == _WCTC, 'VVSRouter: INVALID_PATH');
-        amounts = VVSLibrary.getAmountsIn(_factory, amountOut, path);
-        require(amounts[0] <= msg.value, 'VVSRouter: EXCESSIVE_INPUT_AMOUNT');
-        IWCTC(_WCTC).deposit{value: amounts[0]}();
-        assert(IWCTC(_WCTC).transfer(VVSLibrary.pairFor(_factory, path[0], path[1]), amounts[0]));
-        _swap(amounts, path, to);
-        if (msg.value > amounts[0]) TransferHelper.safeTransferETH(msg.sender, msg.value - amounts[0]);
-    }
+    // Removed swapCTCForExactTokens as TestCTC does not wrap/unwrap
 
     function _swapSupportingFeeOnTransferTokens(address[] memory path, address _to) internal virtual {
         for (uint i; i < path.length - 1; i++) {
@@ -264,52 +217,9 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         );
     }
 
-    function swapExactCTCForTokensSupportingFeeOnTransferTokens(
-        uint amountOutMin,
-        address[] calldata path,
-        address to,
-        uint deadline
-    )
-        external
-        virtual
+    // Removed swapExactCTCForTokensSupportingFeeOnTransferTokens as TestCTC does not wrap/unwrap
 
-        payable
-        ensure(deadline)
-    {
-        require(path[0] == _WCTC, 'VVSRouter: INVALID_PATH');
-        uint amountIn = msg.value;
-        IWCTC(_WCTC).deposit{value: amountIn}();
-        assert(IWCTC(_WCTC).transfer(VVSLibrary.pairFor(_factory, path[0], path[1]), amountIn));
-        uint balanceBefore = IERC20(path[path.length - 1]).balanceOf(to);
-        _swapSupportingFeeOnTransferTokens(path, to);
-        require(
-            IERC20(path[path.length - 1]).balanceOf(to) - balanceBefore >= amountOutMin,
-            'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT'
-        );
-    }
-
-    function swapExactTokensForCTCSupportingFeeOnTransferTokens(
-        uint amountIn,
-        uint amountOutMin,
-        address[] calldata path,
-        address to,
-        uint deadline
-    )
-        external
-        virtual
-
-        ensure(deadline)
-    {
-        require(path[path.length - 1] == _WCTC, 'VVSRouter: INVALID_PATH');
-        TransferHelper.safeTransferFrom(
-            path[0], msg.sender, VVSLibrary.pairFor(_factory, path[0], path[1]), amountIn
-        );
-        _swapSupportingFeeOnTransferTokens(path, address(this));
-        uint amountOut = IERC20(_WCTC).balanceOf(address(this));
-        require(amountOut >= amountOutMin, 'VVSRouter: INSUFFICIENT_OUTPUT_AMOUNT');
-        IWCTC(_WCTC).withdraw(amountOut);
-        TransferHelper.safeTransferETH(to, amountOut);
-    }
+    // Removed swapExactTokensForCTCSupportingFeeOnTransferTokens as TestCTC does not wrap/unwrap
 
     // **** LIBRARY FUNCTIONS ****
     function quote(uint amountA, uint reserveA, uint reserveB) public pure virtual returns (uint amountB) {
@@ -320,7 +230,6 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         public
         pure
         virtual
-
         returns (uint amountOut)
     {
         return VVSLibrary.getAmountOut(amountIn, reserveIn, reserveOut);
@@ -330,7 +239,6 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         public
         pure
         virtual
-
         returns (uint amountIn)
     {
         return VVSLibrary.getAmountIn(amountOut, reserveIn, reserveOut);
@@ -340,7 +248,6 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         public
         view
         virtual
-
         returns (uint[] memory amounts)
     {
         return VVSLibrary.getAmountsOut(_factory, amountIn, path);
@@ -350,7 +257,6 @@ contract EtherlinkVVSRouter is IVVSRouter02 {
         public
         view
         virtual
-
         returns (uint[] memory amounts)
     {
         return VVSLibrary.getAmountsIn(_factory, amountOut, path);
