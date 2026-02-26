@@ -12,35 +12,36 @@ interface WalletState {
 }
 
 const BALANCE_ENDPOINT = "/api/wallet/balances"
+const DEFAULT_CHAIN_ID = 102031;
+const DEFAULT_SYMBOL = "CTC";
 
 export function useWallet() {
-  const [state, setState] = useState<WalletState>({
+  const [state, setState] = useState<WalletState & { symbol?: string }>({
     address: null,
     balance: null,
     usdcBalance: null,
     isConnected: false,
     isConnecting: false,
     chainId: null,
+    symbol: DEFAULT_SYMBOL,
   })
 
   const connect = async () => {
     setState((prev) => ({ ...prev, isConnecting: true }))
-
     try {
       const response = await fetch(BALANCE_ENDPOINT, { cache: "no-store" })
       const data = await response.json()
-
       if (!response.ok || data?.error) {
         throw new Error(data?.error || "Failed to fetch wallet balances")
       }
-
       setState({
         address: data.address || null,
         balance: data.wctcBalance?.toString?.() ?? String(data.wctcBalance ?? "0"),
         usdcBalance: data.usdcBalance?.toString?.() ?? String(data.usdcBalance ?? "0"),
         isConnected: true,
         isConnecting: false,
-        chainId: null,
+        chainId: data.chainId || DEFAULT_CHAIN_ID,
+        symbol: data.symbol || DEFAULT_SYMBOL,
       })
     } catch (error) {
       console.error("Failed to connect wallet:", error)
@@ -56,6 +57,7 @@ export function useWallet() {
       isConnected: false,
       isConnecting: false,
       chainId: null,
+      symbol: DEFAULT_SYMBOL,
     })
   }
 
@@ -63,17 +65,17 @@ export function useWallet() {
     try {
       const response = await fetch(BALANCE_ENDPOINT, { cache: "no-store" })
       const data = await response.json()
-
       if (!response.ok || data?.error) {
         throw new Error(data?.error || "Failed to refresh balances")
       }
-
       setState((prev) => ({
         ...prev,
         address: data.address || prev.address,
         balance: data.wctcBalance?.toString?.() ?? String(data.wctcBalance ?? "0"),
         usdcBalance: data.usdcBalance?.toString?.() ?? String(data.usdcBalance ?? "0"),
         isConnected: true,
+        chainId: data.chainId || DEFAULT_CHAIN_ID,
+        symbol: data.symbol || DEFAULT_SYMBOL,
       }))
     } catch (error) {
       console.error("Failed to refresh balances:", error)
@@ -94,5 +96,7 @@ export function useWallet() {
     shortAddress: state.address
       ? `${state.address.slice(0, 6)}...${state.address.slice(-4)}`
       : null,
+    chainId: state.chainId || DEFAULT_CHAIN_ID,
+    symbol: state.symbol || DEFAULT_SYMBOL,
   }
 }

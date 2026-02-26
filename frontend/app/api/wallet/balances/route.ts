@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { ethers } from "ethers";
 // import { creditcoinTestnet } from "thirdweb/chains"; // Using Creditcoin testnet
 
-const DEFAULT_WCTC_ADDRESS = "0xYourCreditcoinWCTCAddress"; // WCTC (deployed)
-const DEFAULT_TEST_WCTC_ADDRESS = "0xYourCreditcoinTestWCTCAddress"; // TestWCTC (legacy)
-const DEFAULT_USDC_ADDRESS = "0xD2BE74974d5A50C2C131C9A0E9751c9449dc9888"; // Test USDC
+// Creditcoin Testnet addresses (replace with actual deployed contract addresses if needed)
+const DEFAULT_WCTC_ADDRESS = "0x01f53Ad1fA52e305C7a4461D4c7BAC4EA0a94b2a"; // Example WCTC
+const DEFAULT_USDC_ADDRESS = "0x53e0cEd32770115357240e8854023B20638DEF1F"; // Example USDC
+const CREDITCOIN_CHAIN_ID = 102031;
+const CREDITCOIN_RPC_URL = "https://rpc.cc3-testnet.creditcoin.network";
 const ERC20_ABI = [
   "function balanceOf(address account) view returns (uint256)",
   "function decimals() view returns (uint8)",
@@ -21,39 +23,26 @@ export async function GET() {
     const signer = new ethers.Wallet(privateKey);
     const walletAddress = signer.address;
 
-    const envRpcUrl = process.env.RPC_URL || process.env.CREDITCOIN_RPC_URL || process.env.NEXT_PUBLIC_CREDITCOIN_RPC_URL;
-    let rpcUrl = envRpcUrl;
-
-    const clientId = process.env.THIRDWEB_CLIENT_ID;
-    if (clientId && rpcUrl?.includes("thirdweb.com")) {
-      const separator = rpcUrl.includes("?") ? "&" : "?";
-      rpcUrl = `${rpcUrl}${separator}clientId=${clientId}`;
-    }
-    // Don't specify chainId - let ethers detect it from the RPC
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    // Use Creditcoin Testnet RPC and chainId
+    const rpcUrl = CREDITCOIN_RPC_URL;
+    const provider = new ethers.JsonRpcProvider(rpcUrl, CREDITCOIN_CHAIN_ID);
 
     // Use checksummed addresses from ethers.getAddress() for proper EIP55 validation
     const wctcAddress = ethers.getAddress(process.env.NEXT_PUBLIC_WCTC_ADDRESS || process.env.WCTC_ADDRESS || DEFAULT_WCTC_ADDRESS);
-    const testWctcAddress = ethers.getAddress(process.env.TEST_WCTC_ADDRESS || DEFAULT_TEST_WCTC_ADDRESS);
     const usdcAddress = ethers.getAddress(process.env.NEXT_PUBLIC_USDC_CONTRACT || process.env.USDC_CONTRACT || DEFAULT_USDC_ADDRESS);
 
     // Debug logs
     console.log("[balances API] rpcUrl:", rpcUrl);
     console.log("[balances API] wctcAddress:", wctcAddress);
-    console.log("[balances API] testWctcAddress:", testWctcAddress);
     console.log("[balances API] usdcAddress:", usdcAddress);
 
     // Check if contract code exists at each address
-    const [wctcCode, testWctcCode, usdcCode] = await Promise.all([
+    const [wctcCode, usdcCode] = await Promise.all([
       provider.getCode(wctcAddress),
-      provider.getCode(testWctcAddress),
       provider.getCode(usdcAddress),
     ]);
     if (wctcCode === "0x") {
       return NextResponse.json({ error: `No contract deployed at wctcAddress: ${wctcAddress}` }, { status: 500 });
-    }
-    if (testWctcCode === "0x") {
-      return NextResponse.json({ error: `No contract deployed at testWctcAddress: ${testWctcAddress}` }, { status: 500 });
     }
     if (usdcCode === "0x") {
       return NextResponse.json({ error: `No contract deployed at usdcAddress: ${usdcAddress}` }, { status: 500 });
@@ -84,22 +73,16 @@ export async function GET() {
     const [
       wctcBalanceRaw,
       wctcDecimals,
-      testWctcBalanceRaw,
-      testWctcDecimals,
       usdcBalanceRaw,
       usdcDecimals,
     ] = await Promise.all([
       safeBalance(wctcContract, walletAddress),
       safeDecimals(wctcContract, 18),
-      safeBalance(testWctcContract, walletAddress),
-      safeDecimals(testWctcContract, 18),
       safeBalance(usdcContract, walletAddress),
       safeDecimals(usdcContract, 6),
     ]);
 
-    const wctcBalance =
-      parseFloat(ethers.formatUnits(wctcBalanceRaw, wctcDecimals)) +
-      parseFloat(ethers.formatUnits(testWctcBalanceRaw, testWctcDecimals));
+    const wctcBalance = parseFloat(ethers.formatUnits(wctcBalanceRaw, wctcDecimals));
     const usdcBalance = parseFloat(ethers.formatUnits(usdcBalanceRaw, usdcDecimals));
 
     return NextResponse.json({
@@ -108,7 +91,6 @@ export async function GET() {
       usdcBalance,
       tokens: {
         wctc: wctcAddress,
-        testWctc: testWctcAddress,
         usdc: usdcAddress,
       }
     });
