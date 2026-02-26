@@ -79,9 +79,9 @@ def main():
         receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
         
         if receipt['status'] == 1:
-            new_balance = wxtz.functions.balanceOf(account.address).call()
+            new_balance = wctc.functions.balanceOf(account.address).call()
             print(f"   ✅ Minted successfully!")
-            print(f"   New WXTZ Balance: {new_balance / (10 ** decimals):.2f}")
+            print(f"   New WCTC Balance: {new_balance / (10 ** decimals):.2f}")
             print("\n💡 Now run: python check_and_add_liquidity.py")
             return 0
         else:
@@ -93,7 +93,7 @@ def main():
     try:
         print("\n   Trying mint(to, amount)...")
         nonce = w3.eth.get_transaction_count(account.address)
-        mint_tx = wxtz.functions.mint(account.address, amount).build_transaction({
+        mint_tx = wctc.functions.mint(account.address, amount).build_transaction({
             'from': account.address,
             'nonce': nonce,
             'gas': 2000000,
@@ -107,9 +107,9 @@ def main():
         receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
         
         if receipt['status'] == 1:
-            new_balance = wxtz.functions.balanceOf(account.address).call()
+            new_balance = wctc.functions.balanceOf(account.address).call()
             print(f"   ✅ Minted successfully!")
-            print(f"   New WXTZ Balance: {new_balance / (10 ** decimals):.2f}")
+            print(f"   New WCTC Balance: {new_balance / (10 ** decimals):.2f}")
             print("\n💡 Now run: python check_and_add_liquidity.py")
             return 0
         else:
