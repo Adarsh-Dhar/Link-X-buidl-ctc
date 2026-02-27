@@ -3,22 +3,30 @@
 Wrap some native CTC to WCTC tokens.
 """
 
+
 import os
 import sys
+import importlib.util
 from web3 import Web3
 from dotenv import load_dotenv
 
+
 load_dotenv()
+
+# Dynamically import WCTC_ABI from abi/wctc.ts
+def import_wctc_abi():
+    abi_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi/wctc.ts'))
+    spec = importlib.util.spec_from_file_location('wctc_abi', abi_path)
+    wctc_abi_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wctc_abi_module)
+    return wctc_abi_module.CTC_ABI
+
 
 RPC_URL = os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network")
 PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
 WCTC_ADDR = os.getenv("WCTC_ADDRESS")
+WCTC_ABI = import_wctc_abi()
 
-WCTC_ABI = [
-    {"constant":False,"inputs":[],"name":"deposit","outputs":[],"payable":True,"stateMutability":"payable","type":"function"},
-    {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
-    {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}
-]
 
 def main():
     print("🌊 Wrapping CTC to WCTC...")

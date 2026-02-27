@@ -26,29 +26,15 @@ ROUTER_ADDR = os.getenv("VVS_ROUTER_ADDR")
 USDC_ADDR = os.getenv("USDC_CONTRACT")
 WCTC_ADDR = os.getenv("WCTC_ADDRESS")
 
-import re
-import json
-def load_abi_from_ts(ts_path, export_name):
-    with open(ts_path, 'r') as f:
-        content = f.read()
-    # Extract the array part
-    match = re.search(r'=\s*(\[.*\])', content, re.DOTALL)
-    if not match:
-        raise ValueError(f"Could not find ABI array in {ts_path}")
-    abi_str = match.group(1)
-    # Convert JS/TS to valid JSON
-    abi_str = abi_str.replace("'", '"')
-    abi_str = abi_str.replace('true', 'true').replace('false', 'false').replace('null', 'null')
-    return json.loads(abi_str)
-
-FACTORY_ABI = load_abi_from_ts(Path(__file__).parent.parent / 'abi/vvsfactory.ts', 'VVSFactory_ABI')
-ROUTER_ABI = load_abi_from_ts(Path(__file__).parent.parent / 'abi/vvsrouter.ts', 'VVSRouter_ABI')
-
-ERC20_ABI = [
-    {"constant":False,"inputs":[{"name":"spender","type":"address"},{"name":"value","type":"uint256"}],"name":"approve","outputs":[{"name":"","type":"bool"}],"type":"function"},
-    {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
-    {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}
-]
+import importlib.util
+# Import ABIs from abi directory
+abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
+if abi_dir not in sys.path:
+    sys.path.insert(0, abi_dir)
+FACTORY_ABI = importlib.import_module('vvsfactory').VVSFactory_ABI
+ROUTER_ABI = importlib.import_module('vvsrouter').VVSRouter_ABI
+PAIR_ABI = importlib.import_module('vvspair').VVSPair_ABI
+ERC20_ABI = importlib.import_module('usdc').USDC_ABI
 
 def main():
     print("🔍 Checking USDC/WCTC Liquidity Pool Status...")
@@ -112,10 +98,6 @@ def main():
         # ...existing code...
     else:
         print("✅ Pair EXISTS!")
-        # Check reserves
-        PAIR_ABI = [
-            {"constant":True,"inputs":[],"name":"getReserves","outputs":[{"name":"_reserve0","type":"uint112"},{"name":"_reserve1","type":"uint112"},{"name":"_blockTimestampLast","type":"uint32"}],"type":"function"}
-        ]
         pair = w3.eth.contract(address=Web3.to_checksum_address(pair_address), abi=PAIR_ABI)
         try:
             reserves = pair.functions.getReserves().call()

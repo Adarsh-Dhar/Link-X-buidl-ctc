@@ -3,10 +3,18 @@
 Mint USDC tokens to the specified wallet using the bridge (owner) account.
 """
 
+
 import os
 from web3 import Web3
 from dotenv import load_dotenv
 import pathlib
+import importlib.util
+
+# Import USDC_ABI from abi directory
+abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
+if abi_dir not in sys.path:
+    sys.path.insert(0, abi_dir)
+USDC_ABI = importlib.import_module('usdc').USDC_ABI
 
 # Always load .env from project root
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -17,11 +25,6 @@ RPC_URL = os.getenv("RPC_URL")
 PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
 USDC_ADDR = os.getenv("USDC_CONTRACT")
 
-USDC_ABI = [
-    {"constant":False,"inputs":[{"name":"_to","type":"address"},{"name":"_amount","type":"uint256"}],"name":"mint","outputs":[],"type":"function"},
-    {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
-    {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}
-]
 
 def main():
     import pathlib

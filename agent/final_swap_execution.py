@@ -17,8 +17,21 @@ from pathlib import Path
 import os
 import json
 import time
+
 from web3 import Web3
 from eth_account import Account
+import importlib.util
+import sys
+import pathlib
+abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
+if abi_dir not in sys.path:
+    sys.path.insert(0, abi_dir)
+ERC20_ABI = importlib.import_module('usdc').USDC_ABI
+ROUTER_ABI = importlib.import_module('vvsrouter').VVSRouter_ABI
+FACTORY_ABI = importlib.import_module('vvsfactory').VVSFactory_ABI
+PAIR_ABI = importlib.import_module('vvspair').VVSPair_ABI
+CTC_ABI = importlib.import_module('wctc').CTC_ABI
+TWCTC_ABI = importlib.import_module('twctc').TWCTC_ABI if importlib.util.find_spec('twctc') else None
 load_dotenv(Path(__file__).parent / '.env')
 
 w3 = Web3(Web3.HTTPProvider(os.getenv('RPC_URL')))
@@ -39,13 +52,6 @@ WCTC = w3.to_checksum_address(os.getenv('WCTC_CONTRACT'))
 
 print(f"\nContracts:")
 print(f"  USDC: {USDC}")
-
-ERC20_ABI = json.loads('''[
-{"constant":true,"inputs":[{"name":"_owner","type":"address"}],"name":"balanceOf","outputs":[{"name":"balance","type":"uint256"}],"type":"function"},
-{"constant":true,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
-{"constant":false,"inputs":[{"name":"_spender","type":"address"},{"name":"_value","type":"uint256"}],"name":"approve","outputs":[{"name":"","type":"bool"}],"type":"function"},
-{"constant":true,"inputs":[{"name":"_owner","type":"address"},{"name":"_spender","type":"address"}],"name":"allowance","outputs":[{"name":"","type":"uint256"}],"type":"function"}
-]''')
 
 usdc = w3.eth.contract(address=USDC, abi=ERC20_ABI)
 wctc = w3.eth.contract(address=WCTC, abi=ERC20_ABI)
@@ -252,7 +258,7 @@ print("  - SilverSwap testnet factory: Already created 35+ pairs\n")
 print("Next Steps:")
 print("  OPTION A: Continue Development (Recommended)")
 print("  - Use mock pricing for agent testing")
-    print("  - Deploy to Creditcoin Mainnet when ready")
+print("  - Deploy to Creditcoin Mainnet when ready")
 print("  - Get mainnet CRO + USDC from exchange")
 print("  - Update .env with mainnet RPC")
 print("  - Agent will work with real liquidity on mainnet VVS\n")
