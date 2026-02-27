@@ -49,7 +49,6 @@ export async function GET() {
     }
 
     const wctcContract = new ethers.Contract(wctcAddress, ERC20_ABI, provider);
-    const testWctcContract = new ethers.Contract(testWctcAddress, ERC20_ABI, provider);
     const usdcContract = new ethers.Contract(usdcAddress, ERC20_ABI, provider);
 
     const safeDecimals = async (contract: ethers.Contract, fallback: number) => {

@@ -73,7 +73,29 @@ else
 fi
 
 
-# 7. Start Frontend
+
+# 7. Ensure Liquidity and Funds
+cd "$SCRIPT_DIR/contract"
+echo "🔍 Checking and adding liquidity if needed..."
+LIQUIDITY_OUTPUT=$(python3 check_and_add_liquidity.py 2>&1)
+echo "$LIQUIDITY_OUTPUT"
+
+if echo "$LIQUIDITY_OUTPUT" | grep -q "Insufficient balance"; then
+    echo "💸 Insufficient funds detected. Minting USDC and WCTC..."
+    python3 mint_usdc.py
+    python3 mint_wctc.py
+    echo "🔁 Re-running liquidity check after minting..."
+    python3 check_and_add_liquidity.py
+fi
+
+if echo "$LIQUIDITY_OUTPUT" | grep -q "Pair does NOT exist"; then
+    echo "💧 Pair does not exist. Attempting to create and add liquidity..."
+    python3 check_and_add_liquidity.py
+fi
+
+cd "$SCRIPT_DIR"
+
+# 8. Start Frontend
 echo "🖥️  Starting Frontend..."
 export DATABASE_URL="file:$DB_PATH"
 cd "$SCRIPT_DIR/frontend"

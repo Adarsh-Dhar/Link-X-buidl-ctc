@@ -9,11 +9,15 @@ from web3 import Web3
 from dotenv import load_dotenv
 
 from pathlib import Path
-load_dotenv(Path(__file__).parent.parent / 'agent/.env')
+load_dotenv(Path(__file__).parent / '.env')
 
 RPC_URL = os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network")
 PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
 WCTC_ADDR = os.getenv("WCTC_CONTRACT")
+
+if not PRIVATE_KEY:
+    print("❌ WALLET_PRIVATE_KEY environment variable is not set. Please check .env file.")
+    sys.exit(1)
 
 WCTC_ABI = [
     {"constant":False,"inputs":[{"name":"to","type":"address"},{"name":"amount","type":"uint256"}],"name":"mint","outputs":[],"type":"function"},
