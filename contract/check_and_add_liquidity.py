@@ -31,10 +31,15 @@ import importlib.util
 abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
 if abi_dir not in sys.path:
     sys.path.insert(0, abi_dir)
-FACTORY_ABI = importlib.import_module('vvsfactory').VVSFactory_ABI
-ROUTER_ABI = importlib.import_module('vvsrouter').VVSRouter_ABI
-PAIR_ABI = importlib.import_module('vvspair').VVSPair_ABI
-ERC20_ABI = importlib.import_module('usdc').USDC_ABI
+import json
+with open(os.path.join(abi_dir, 'vvsfactory.json')) as f:
+    FACTORY_ABI = json.load(f)
+with open(os.path.join(abi_dir, 'vvsrouter.json')) as f:
+    ROUTER_ABI = json.load(f)
+with open(os.path.join(abi_dir, 'vvspair.json')) as f:
+    PAIR_ABI = json.load(f)
+with open(os.path.join(abi_dir, 'usdc.json')) as f:
+    ERC20_ABI = json.load(f)
 
 def main():
     print("🔍 Checking USDC/WCTC Liquidity Pool Status...")

@@ -23,259 +23,94 @@ class TradingEngine:
             gas_price = w3.eth.gas_price
             if gas_price:
                 tx_params['gasPrice'] = int(gas_price * 1.2)
-        except:
-            # If gas_price fails, don't include it and let Web3 estimate
-            async def execute_swap(self, token_in, token_out, amount_in, max_slippage=5.0):
+        except Exception:
+            pass
+        return tx_params
+
+    async def execute_swap(self, token_in, token_out, amount_in, max_slippage=5.0):
+        print(f"[TradingEngine] Swapping {amount_in} {token_in} to {token_out}...")
+        try:
+            w3 = self.wallet.w3
+            from agent.tools import resolve_address, VVS_ROUTER_ADDR, ROUTER_ABI
+            token_in_addr = resolve_address(token_in)
+            token_out_addr = resolve_address(token_out)
+            router_addr = resolve_address(VVS_ROUTER_ADDR)
+            # Print balances and allowance
+            erc20_abi = [
+                {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
+                {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
+                {"constant":True,"inputs":[{"name":"owner","type":"address"},{"name":"spender","type":"address"}],"name":"allowance","outputs":[{"name":"","type":"uint256"}],"type":"function"}
+            ]
+            erc20 = w3.eth.contract(address=token_in_addr, abi=erc20_abi)
+            decimals = erc20.functions.decimals().call()
+            balance = erc20.functions.balanceOf(self.wallet.address).call()
+            allowance = erc20.functions.allowance(self.wallet.address, router_addr).call()
+            print(f"[DEBUG] {token_in} balance: {balance / (10 ** decimals)}")
+            print(f"[DEBUG] {token_in} allowance to router: {allowance / (10 ** decimals)}")
+
+
+            # Convert amount_in to integer in token units
+            amount_in_int = int(amount_in * (10 ** decimals))
+
+            # Prepare swap
+            router = w3.eth.contract(address=router_addr, abi=ROUTER_ABI)
+            path = [token_in_addr, token_out_addr]
+            # Estimate output
+            try:
+                amounts_out = router.functions.getAmountsOut(amount_in_int, path).call()
+                min_out = int(amounts_out[-1] * (1 - max_slippage / 100))
+                # Clamp min_out to at least 0
+                if min_out < 0:
+                    min_out = 0
+                print(f"[DEBUG] Estimated output: {amounts_out[-1]} (min out: {min_out})")
+            except Exception as e:
+                print(f"[DEBUG] Could not estimate output: {e}")
+                min_out = 1
+
+            # Build transaction
+            nonce = w3.eth.get_transaction_count(self.wallet.address)
+            deadline = w3.eth.get_block('latest')['timestamp'] + 600
+            swap_tx = router.functions.swapExactTokensForTokens(
+                amount_in_int,
+                min_out,
+                path,
+                self.wallet.address,
+                deadline
+            ).build_transaction(self._get_tx_params(w3, nonce, 300000))
+
+            # Sign and send
+            signed = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
+            tx_hash = w3.eth.send_raw_transaction(signed.raw_transaction)
+            print(f"[DEBUG] Sent swap tx: {tx_hash.hex()}")
+            print(f"[DEBUG] Waiting for receipt...")
+            receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
+            print(f"[DEBUG] Receipt: {receipt}")
+            if receipt['status'] == 1:
+                print(f"[TradingEngine] Swap executed successfully! Block: {receipt['blockNumber']}")
+            else:
+                print(f"[TradingEngine] Swap failed! Trying to get revert reason...")
                 try:
-                    print(f"[TradingEngine] Swapping {amount_in} {token_in} to {token_out}...")
-                    import os
-                    from agent.tools import VVS_ROUTER_ADDR, resolve_address
-                    from web3 import Web3
-                    # Import ABIs from abi directory
-                    import importlib.util
-                    import sys
-                    import pathlib
-                    abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
-                    if abi_dir not in sys.path:
-                        sys.path.insert(0, abi_dir)
-                    ROUTER_ABI = importlib.import_module('vvsrouter').VVSRouter_ABI
-                    FACTORY_ABI = importlib.import_module('vvsfactory').VVSFactory_ABI
-                    PAIR_ABI = importlib.import_module('vvspair').VVSPair_ABI
-                    USDC_ABI = importlib.import_module('usdc').USDC_ABI
-                    CTC_ABI = importlib.import_module('wctc').CTC_ABI
-                    # If you need twctc, use: importlib.import_module('twctc').TWCTC_ABI
-
-                    vvs_available = VVS_ROUTER_ADDR and VVS_ROUTER_ADDR.strip() != ""
-                    w3 = self.wallet.w3
-                    nonce = w3.eth.get_transaction_count(self.wallet.address)
-                    router_addr = Web3.to_checksum_address(VVS_ROUTER_ADDR) if vvs_available else None
-                    token_in_addr = resolve_address(token_in)
-                    token_out_addr = resolve_address(token_out)
-                    path = [token_in_addr, token_out_addr]
-                    deadline = int(time.time()) + 600
-
-                    # CRITICAL: Check if pair exists using factory contract
-                    factory_addr = os.getenv("VVS_FACTORY_ADDR")
-                    if factory_addr:
-                        factory = w3.eth.contract(address=Web3.to_checksum_address(factory_addr), abi=FACTORY_ABI)
-                        pair_address = factory.functions.getPair(token_in_addr, token_out_addr).call()
-                        if pair_address == "0x0000000000000000000000000000000000000000":
-                            print(f"   ⚠️  No liquidity pool exists between {token_in} and {token_out}")
-                            print(f"   💡 Skipping swap - pool needs to be created and funded first")
-                            print(f"   📝 Run: python check_and_add_liquidity.py to set up the pool")
-                            return None
-                        else:
-                            print(f"   ✅ Pair exists at: {pair_address}")
-
-                    # Only use CTC and TCTC tokens (ERC20 logic)
-                    erc20_abi = [
-                        {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
-                        {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"}
-                    ]
-                    erc20 = w3.eth.contract(address=token_in_addr, abi=erc20_abi)
-                    decimals = erc20.functions.decimals().call()
-                    amount_in_wei = int(float(amount_in) * (10 ** decimals))
-
-                    # CRITICAL: Check if we have enough balance
-                    balance = erc20.functions.balanceOf(self.wallet.address).call()
-                    print(f"   💰 Balance: {balance / (10 ** decimals):.2f} {token_in}")
-                    if balance < amount_in_wei:
-                        print(f"   ❌ Insufficient {token_in} balance. Need: {amount_in}, Have: {balance / (10 ** decimals):.2f}")
-                        return None
-
-                    # Get expected output amount from router to calculate slippage
-                    if vvs_available and router_addr:
-                        router = w3.eth.contract(address=router_addr, abi=ROUTER_ABI)
+                    tx = w3.eth.get_transaction(tx_hash)
+                    # Build call transaction dict
+                    call_tx = {
+                        'to': tx['to'],
+                        'from': tx['from'],
+                        'data': tx['input'],
+                        'value': tx['value'],
+                    }
+                    # Use the same block as the failed tx
+                    revert_data = w3.eth.call(call_tx, block_identifier=receipt['blockNumber'])
+                    # Decode revert reason if present
+                    if revert_data and len(revert_data) > 4:
                         try:
-                            amounts_out = router.functions.getAmountsOut(amount_in_wei, path).call()
-                            expected_out = amounts_out[-1]
-                            # BYPASS SLIPPAGE CHECK FOR DEBUGGING
-                            amount_out_min = 1
-                            print(f"   📊 Expected: {expected_out}, Min (bypassed slippage): {amount_out_min}")
-                        except Exception as e:
-                            print(f"   ⚠️ Could not get expected output from router: {e}")
-                            print(f"   💡 Falling back to direct pair swap.")
-                            amount_out_min = None
+                            from web3._utils.abi import decode_abi
+                            reason = decode_abi(['string'], revert_data[4:])[0]
+                            print(f"[TradingEngine] Revert reason: {reason}")
+                        except Exception as decode_err:
+                            print(f"[TradingEngine] Revert reason decode error: {decode_err}, raw: {revert_data.hex()}")
                     else:
-                        amount_out_min = None
-
-                    # Fallback: direct swap via pair contract (no router)
-                    if amount_out_min is None:
-                        factory_addr = os.getenv("VVS_FACTORY_ADDR")
-                        if not factory_addr:
-                            print("   ❌ VVS_FACTORY_ADDR not set; cannot perform direct pair swap.")
-                            return None
-
-                        factory = w3.eth.contract(address=Web3.to_checksum_address(factory_addr), abi=FACTORY_ABI)
-                        pair_address = factory.functions.getPair(token_in_addr, token_out_addr).call()
-                        if pair_address == "0x0000000000000000000000000000000000000000":
-                            print("   ❌ No pair found for direct swap.")
-                            return None
-
-                        pair = w3.eth.contract(address=pair_address, abi=PAIR_ABI)
-                        token0 = pair.functions.token0().call()
-                        token1 = pair.functions.token1().call()
-                        reserves = pair.functions.getReserves().call()
-                        reserve0, reserve1 = reserves[0], reserves[1]
-
-                        if token_in_addr == token0:
-                            reserve_in, reserve_out = reserve0, reserve1
-                        else:
-                            reserve_in, reserve_out = reserve1, reserve0
-
-                        if reserve_in == 0 or reserve_out == 0:
-                            try:
-                                print("   ⚠️ Reserves are zero. Syncing pair...")
-                                tx_params = {
-                                    'from': self.wallet.address,
-                                    'nonce': nonce,
-                                    'gas': 2000000,
-                                    'chainId': w3.eth.chain_id
-                                }
-                                try:
-                                    gas_price = w3.eth.gas_price
-                                    if gas_price:
-                                        tx_params['gasPrice'] = int(gas_price * 1.2)
-                                except:
-                                    pass
-                                sync_tx = pair.functions.sync().build_transaction(tx_params)
-                                signed_sync = w3.eth.account.sign_transaction(sync_tx, private_key=self.wallet.private_key)
-                                sync_hash = w3.eth.send_raw_transaction(signed_sync.raw_transaction)
-                                w3.eth.wait_for_transaction_receipt(sync_hash, timeout=120)
-                                nonce += 1
-                                reserves = pair.functions.getReserves().call()
-                                reserve0, reserve1 = reserves[0], reserves[1]
-                                if token_in_addr == token0:
-                                    reserve_in, reserve_out = reserve0, reserve1
-                                else:
-                                    reserve_in, reserve_out = reserve1, reserve0
-                            except Exception as e:
-                                print(f"   ❌ Sync failed: {e}")
-                                return None
-
-                        if reserve_in == 0 or reserve_out == 0:
-                            print("   ❌ Pool reserves are still zero; cannot swap.")
-                            return None
-
-                        amount_in_with_fee = amount_in_wei * 997
-                        numerator = amount_in_with_fee * reserve_out
-                        denominator = reserve_in * 1000 + amount_in_with_fee
-                        expected_out = numerator // denominator
-                        amount_out_min = 1
-                        print(f"   📊 Expected (direct): {expected_out}, Min (bypassed slippage): {amount_out_min}")
-
-                        if amount_out_min <= 0:
-                            print("   ❌ Calculated amountOutMin is too low for direct swap.")
-                            return None
-
-                        erc20_transfer_abi = [
-                            {"constant":False,"inputs":[{"name":"to","type":"address"},{"name":"value","type":"uint256"}],"name":"transfer","outputs":[{"name":"","type":"bool","internalType":"bool"}],"type":"function"}
-                        ]
-                        erc20_transfer = w3.eth.contract(address=token_in_addr, abi=erc20_transfer_abi)
-                        tx_params = {
-                            'from': self.wallet.address,
-                            'nonce': nonce,
-                            'gas': 2000000,
-                            'chainId': w3.eth.chain_id
-                        }
-                        try:
-                            gas_price = w3.eth.gas_price
-                            if gas_price:
-                                tx_params['gasPrice'] = int(gas_price * 1.2)
-                        except:
-                            pass
-                        transfer_tx = erc20_transfer.functions.transfer(pair_address, amount_in_wei).build_transaction(tx_params)
-                        signed_transfer = w3.eth.account.sign_transaction(transfer_tx, private_key=self.wallet.private_key)
-                        transfer_hash = w3.eth.send_raw_transaction(signed_transfer.raw_transaction)
-                        print(f"   ⏳ Waiting for transfer confirmation (Hash: {transfer_hash.hex()})...")
-                        w3.eth.wait_for_transaction_receipt(transfer_hash, timeout=120)
-                        nonce += 1
-
-                        amount0_out = amount_out_min if token_out_addr == token0 else 0
-                        amount1_out = amount_out_min if token_out_addr == token1 else 0
-                        tx_params = {
-                            'from': self.wallet.address,
-                            'nonce': nonce,
-                            'gas': 5000000,
-                            'chainId': w3.eth.chain_id
-                        }
-                        try:
-                            gas_price = w3.eth.gas_price
-                            if gas_price:
-                                tx_params['gasPrice'] = int(gas_price * 1.2)
-                        except:
-                            pass
-                        swap_tx = pair.functions.swap(amount0_out, amount1_out, self.wallet.address, b'').build_transaction(tx_params)
-                        signed_swap = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
-                        tx_hash = w3.eth.send_raw_transaction(signed_swap.raw_transaction)
-                        print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash.hex()})...")
-                        receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-                        if receipt['status'] == 1:
-                            print("   ✅ Swap Confirmed (direct pair)!")
-                            return tx_hash.hex()
-                        print("   ❌ Swap Failed (direct pair).")
-                        return None
-
-                    print(f"   🔐 Approving router to spend {token_in}...")
-                    erc20_approve_abi = [
-                        {"constant":False,"inputs":[{"name":"spender","type":"address"},{"name":"value","type":"uint256"}],"name":"approve","outputs":[{"name":"","type":"bool","internalType":"bool"}],"type":"function"},
-                        {"constant":True,"inputs":[{"name":"owner","type":"address"},{"name":"spender","type":"address"}],"name":"allowance","outputs":[{"name":"","type":"uint256"}],"type":"function"}
-                    ]
-                    erc20_contract = w3.eth.contract(address=token_in_addr, abi=erc20_approve_abi)
-                    current_allowance = erc20_contract.functions.allowance(self.wallet.address, router_addr).call()
-                    if current_allowance < amount_in_wei:
-                        print(f"   Current allowance: {current_allowance}, Approving: {amount_in_wei}")
-                        tx_params = {
-                            'from': self.wallet.address,
-                            'nonce': nonce,
-                            'gas': 2000000,
-                            'chainId': w3.eth.chain_id
-                        }
-                        try:
-                            gas_price = w3.eth.gas_price
-                            if gas_price:
-                                tx_params['gasPrice'] = int(gas_price * 1.2)
-                        except:
-                            pass
-                        approve_tx = erc20_contract.functions.approve(router_addr, Web3.to_wei(10000000, 'ether')).build_transaction(tx_params)
-                        signed_approve = w3.eth.account.sign_transaction(approve_tx, private_key=self.wallet.private_key)
-                        approve_hash = w3.eth.send_raw_transaction(signed_approve.raw_transaction)
-                        print(f"   ⏳ Waiting for approval (Hash: {approve_hash.hex()})...")
-                        w3.eth.wait_for_transaction_receipt(approve_hash, timeout=60)
-                        print(f"   ✅ Approval confirmed!")
-                        nonce += 1
-                    else:
-                        print(f"   ✅ Sufficient allowance already exists: {current_allowance}")
-
-                    swap_tx = router.functions.swapExactTokensForTokens(
-                        amount_in_wei, amount_out_min, path, self.wallet.address, deadline
-                    ).build_transaction(self._get_tx_params(w3, nonce, 5000000))
-                    signed_tx = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
-                    tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-                    print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash.hex()})...")
-                    receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-                    if receipt['status'] == 1:
-                        print(f"   ✅ Swap Confirmed!")
-                        return tx_hash.hex()
-                    else:
-                        print(f"   ❌ Swap Failed! Transaction reverted.")
-                        print(f"   🔍 Check transaction: {tx_hash.hex()}")
-                        return None
+                        print("[TradingEngine] Revert reason: <none returned>")
                 except Exception as e:
-                    error_str = str(e).lower()
-                    if "invalid sequence" in error_str or "nonce" in error_str:
-                        print("   ⚠️ Nonce mismatch detected. Retrying with incremented nonce...")
-                    elif "deployed" in error_str or "no code" in error_str:
-                        print(f"   ❌ [TradingEngine] DEX contract not found at configured address")
-                        print(f"   💡 [Fix] Set VVS_ROUTER_ADDR in .env to a deployed DEX")
-                    elif "insufficient" in error_str:
-                        print(f"   ❌ [TradingEngine] Insufficient balance or liquidity")
-                        print(f"   💡 Check your {token_in} balance and pool liquidity")
-                    elif "transfer amount exceeds balance" in error_str:
-                        print(f"   ❌ [TradingEngine] Not enough {token_in} in wallet")
-                    elif "k" in error_str or "pancake" in error_str or "uniswap" in error_str:
-                        print(f"   ❌ [TradingEngine] Swap would exceed slippage tolerance")
-                        print(f"   💡 Try increasing max_slippage or reducing amount")
-                    else:
-                        print(f"❌ [TradingEngine] Production Swap Failed: {e}")
-                    return None
+                    print(f"[TradingEngine] Revert reason (exception): {e}")
+        except Exception as e:
+            print(f"[TradingEngine] Blockchain Execution Failed: {e}")

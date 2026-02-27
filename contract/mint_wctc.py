@@ -19,12 +19,6 @@ if not PRIVATE_KEY:
     print("❌ WALLET_PRIVATE_KEY environment variable is not set. Please check .env file.")
     sys.exit(1)
 
-WCTC_ABI = [
-    {"constant":False,"inputs":[{"name":"to","type":"address"},{"name":"amount","type":"uint256"}],"name":"mint","outputs":[],"type":"function"},
-    {"constant":True,"inputs":[{"name":"account","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"type":"function"},
-    {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"},
-    {"constant":True,"inputs":[],"name":"owner","outputs":[{"name":"","type":"address"}],"type":"function"}
-]
 
 def mint_test_tokens(amount_in_ether):
     print("🦙 Minting WCTC tokens...")
@@ -34,6 +28,10 @@ def mint_test_tokens(amount_in_ether):
         return 1
     account = w3.eth.account.from_key(PRIVATE_KEY)
     print(f"✅ Connected. Wallet: {account.address}")
+    import json
+    abi_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../abi'))
+    with open(os.path.join(abi_dir, 'wctc.json')) as f:
+        WCTC_ABI = json.load(f)
     wctc = w3.eth.contract(address=Web3.to_checksum_address(WCTC_ADDR), abi=WCTC_ABI)
     try:
         owner = wctc.functions.owner().call()

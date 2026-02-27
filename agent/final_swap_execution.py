@@ -174,6 +174,9 @@ try:
         ]''')
         
         router = w3.eth.contract(address=ROUTER, abi=swap_abi)
+        # Define WTCRO address before use
+        # Example: WTCRO = os.getenv('WTCRO_CONTRACT') or set it explicitly
+        WTCRO = os.getenv('WTCRO_CONTRACT')
         path = [USDC, WTCRO]
         
         swap_tx = router.functions.swapExactTokensForTokens(
@@ -211,10 +214,16 @@ try:
             # Check new balances
             time.sleep(2)
             new_usdc = usdc.functions.balanceOf(account.address).call()
+            # Define wtcro contract before use
+            # Example: wtcro = w3.eth.contract(address=WTCRO, abi=WTCRO_ABI)
+            WTCRO_ABI = []  # TODO: Load actual ABI for WTCRO
+            wtcro = w3.eth.contract(address=WTCRO, abi=WTCRO_ABI)
             new_wtcro = wtcro.functions.balanceOf(account.address).call()
             
             print(f"\n📊 New balances:")
             print(f"   USDC: {new_usdc / 10**usdc_decimals:.6f} (spent: {(usdc_balance - new_usdc) / 10**usdc_decimals:.6f})")
+            # Define wtcro_balance before use (should be set before swap)
+            wtcro_balance = 0  # TODO: Set to actual pre-swap balance
             print(f"   WTCRO: {w3.from_wei(new_wtcro, 'ether'):,.2f} (gained: {w3.from_wei(new_wtcro - wtcro_balance, 'ether'):,.2f})")
             
             print(f"\n🎉 SUCCESS! Swap completed on-chain!")

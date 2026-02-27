@@ -167,17 +167,18 @@ class AlphaStrategist:
 
 # --- Token address resolver ---
 def resolve_address(token):
-    token = token.upper()
-    # Try environment variables first
+    # If token is a known symbol, resolve from env
     env_map = {
         "USDC": os.getenv("USDC_CONTRACT"),
         "WCTC": os.getenv("WCTC_ADDRESS"),
         "USDC_CONTRACT": os.getenv("USDC_CONTRACT"),
         "WCTC_ADDRESS": os.getenv("WCTC_ADDRESS"),
     }
-    if token in env_map and env_map[token]:
-        return env_map[token]
-    # If already an address, return as is
-    if token.startswith("0x") and len(token) == 42:
-        return token
+    token_upper = token.upper()
+    if token_upper in env_map and env_map[token_upper]:
+        return env_map[token_upper]
+    # If already an address (0x or 0X), return as checksum address
+    if (token.startswith("0x") or token.startswith("0X")) and len(token) == 42:
+        from web3 import Web3
+        return Web3.to_checksum_address(token)
     raise ValueError(f"Unknown token/address: {token}")
