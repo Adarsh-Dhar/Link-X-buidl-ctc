@@ -30,7 +30,8 @@ def main():
     print(f"[DEBUG] .env exists: {pathlib.Path('.env').resolve()} => {pathlib.Path('.env').exists()}")
     print(f"[DEBUG] RPC_URL: {RPC_URL}")
     print(f"[DEBUG] WALLET_PRIVATE_KEY: {PRIVATE_KEY[:6]}...{PRIVATE_KEY[-4:] if PRIVATE_KEY else ''}")
-    print(f"[DEBUG] USDC_CONTRACT: {USDC_ADDR}")
+    print(f"[DEBUG] USDC_CONTRACT: {os.getenv('USDC_CONTRACT')}")
+    print(f"[DEBUG] WALLET: {os.getenv('WALLET_PRIVATE_KEY')}")
     w3 = Web3(Web3.HTTPProvider(RPC_URL))
     if not w3.is_connected():
         print("❌ Failed to connect to RPC")

@@ -47,7 +47,13 @@ class TradingEngine:
             token_out_addr = resolve_address(token_out)
             path = [token_in_addr, token_out_addr]
             deadline = int(time.time()) + 600
-            
+
+            # Debug: Print token addresses and env
+            print(f"   [DEBUG] token_in: {token_in}, token_out: {token_out}")
+            print(f"   [DEBUG] token_in_addr: {token_in_addr}, token_out_addr: {token_out_addr}")
+            print(f"   [DEBUG] VVS_FACTORY_ADDR: {os.getenv('VVS_FACTORY_ADDR')}")
+            print(f"   [DEBUG] VVS_ROUTER_ADDR: {VVS_ROUTER_ADDR}")
+
             # CRITICAL: Check if pair exists using factory contract
             factory_addr = os.getenv("VVS_FACTORY_ADDR")
             if factory_addr:
@@ -57,7 +63,7 @@ class TradingEngine:
                 ]
                 factory = w3.eth.contract(address=Web3.to_checksum_address(factory_addr), abi=factory_abi)
                 pair_address = factory.functions.getPair(token_in_addr, token_out_addr).call()
-                
+                print(f"   [DEBUG] getPair({token_in_addr}, {token_out_addr}) -> {pair_address}")
                 if pair_address == "0x0000000000000000000000000000000000000000":
                     print(f"   ⚠️  No liquidity pool exists between {token_in} and {token_out}")
                     print(f"   💡 Skipping swap - pool needs to be created and funded first")
@@ -276,15 +282,25 @@ class TradingEngine:
                 print(f"   ✅ Sufficient allowance already exists: {current_allowance}")
             
             # Execute swap with calculated minimum output
+            # Creditcoin Frontier EVM compatibility: use legacy tx, increase gas, hex encode values
+            tx_params = self._get_tx_params(w3, nonce, 500000)
+            tx_params['chainId'] = 102031  # Creditcoin Testnet
+            # Convert numeric fields to hex strings for strict RPCs
+            tx_params_hex = {k: (hex(v) if isinstance(v, int) else v) for k, v in tx_params.items()}
             swap_tx = router.functions.swapExactTokensForTokens(
                 amount_in_wei, amount_out_min, path, self.wallet.address, deadline
-            ).build_transaction(self._get_tx_params(w3, nonce, 5000000))
-            
-            signed_tx = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
+            ).build_transaction(tx_params_hex)
+            # Some RPCs require chainId to be None during signing if it's already in the tx dict
+            # If error persists, try removing chainId from tx_params_hex before signing
+            try:
+                signed_tx = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
+            except Exception as sign_err:
+                print(f"[DEBUG] Sign error: {sign_err}. Retrying without chainId...")
+                swap_tx.pop('chainId', None)
+                signed_tx = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
             tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
             print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash.hex()})...")
             receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
-            
             # Verify transaction actually succeeded
             if receipt['status'] == 1:
                 print(f"   ✅ Swap Confirmed!")
