@@ -3,12 +3,14 @@
 import LogRatingForm from "./LogRatingForm";
 import RatingsChart from "@/components/market/ratings-chart";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export default function LogRatingClient({ node, ratings }: { node: any; ratings: any[] }) {
+  const router = useRouter();
   // Calculate aggregate rating from user feedback only
   const userFeedbackRatings = Array.isArray(node.dataLogs)
     ? node.dataLogs
-        .map((log: any) => typeof log.userRating?.rating === "number" ? log.userRating.rating : null)
+        .map((log: any) => typeof log.logRating?.rating === "number" ? log.logRating.rating : null)
         .filter((r: number | null): r is number => r !== null)
     : [];
   const initialAggregate = userFeedbackRatings.length > 0
@@ -61,9 +63,11 @@ export default function LogRatingClient({ node, ratings }: { node: any; ratings:
                     <LogRatingForm
                       logId={log.id}
                       nodeId={node.id}
-                      initialRating={log.userRating?.rating}
-                      initialComment={log.userRating?.comment}
-                      onSaved={newAvg => setAggregateRating(newAvg)}
+                      initialRating={log.logRating?.rating}
+                      initialComment={log.logRating?.comment}
+                      onSaved={newAvg => {
+                        setAggregateRating(newAvg);
+                      }}
                     />
                   </td>
                 </tr>

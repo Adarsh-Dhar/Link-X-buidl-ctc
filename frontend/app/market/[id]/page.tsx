@@ -27,12 +27,12 @@ export default async function NodeDetailsPage({ params }: { params: Promise<{ id
   // Prepare ratings history for chart
   const ratings = (node.dataLogs || [])
     .map((log: any): { time: string; rating: number } | null => {
-      // Only use normalized or logRating, ignore history_rating
+      // Prioritize manual logRating over normalized value
       let rating: number | undefined = undefined;
-      if (typeof log.normalized === "number") {
-        rating = Math.round(log.normalized * 100);
-      } else if (log.logRating && typeof log.logRating.rating === "number") {
+      if (log.logRating && typeof log.logRating.rating === "number") {
         rating = log.logRating.rating;
+      } else if (typeof log.normalized === "number") {
+        rating = Math.round(log.normalized * 100);
       }
       if (rating === undefined) return null;
       return {

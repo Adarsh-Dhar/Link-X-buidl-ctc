@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export default function LogRatingForm({ logId, nodeId, initialRating, initialComment, onSaved }: {
   logId: string;
@@ -9,6 +10,7 @@ export default function LogRatingForm({ logId, nodeId, initialRating, initialCom
   initialComment?: string;
   onSaved?: (newAverage: number) => void;
 }) {
+  const router = useRouter();
   const [rating, setRating] = useState(initialRating || "");
   const [comment, setComment] = useState(initialComment || "");
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,7 @@ export default function LogRatingForm({ logId, nodeId, initialRating, initialCom
       if (!res.ok) throw new Error(data.error || "Failed to save rating");
       setSuccess(true);
       if (onSaved && typeof data.newAverage === "number") onSaved(data.newAverage);
+      router.refresh();
     } catch (err: any) {
       setError(err.message);
     } finally {
