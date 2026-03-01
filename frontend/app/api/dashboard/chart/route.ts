@@ -30,8 +30,35 @@ export async function GET(request: Request) {
     // If no data or invalid, return 404
     return NextResponse.json({ error: 'Price not found' }, { status: 404 });
   }
+
   try {
-    // ...existing code for chart data route...
+    // Fetch real portfolio snapshots from database
+    // Get last 60 snapshots ordered by timestamp
+    const snapshots = await prisma.portfolioSnapshot.findMany({
+      orderBy: { timestamp: 'asc' },
+      take: 60,
+    });
+
+    // If we have real snapshots, use them
+    if (snapshots.length > 0) {
+      const chartData = snapshots.map((snap) => {
+        const timestamp = new Date(snap.timestamp);
+        const hour = String(timestamp.getHours()).padStart(2, '0');
+        const minute = String(timestamp.getMinutes()).padStart(2, '0');
+        const second = String(timestamp.getSeconds()).padStart(2, '0');
+        const timeStr = `${hour}:${minute}:${second}`;
+
+        return {
+          time: timeStr,
+          value: parseFloat(snap.totalValueUsd.toFixed(2)), // Use the calculated totalValueUsd from DB
+          wctcBalance: parseFloat(snap.wctcBalance.toFixed(4)),
+          usdcBalance: parseFloat(snap.usdcBalance.toFixed(2)),
+          timestamp: snap.timestamp.toISOString(),
+        };
+      });
+
+      return NextResponse.json(chartData);
+    }
 
     // If no snapshots yet, return mock data with 60 historical points
     const mockData = Array.from({ length: 60 }, (_, i) => {

@@ -7,6 +7,10 @@ class TradingEngine:
     def __init__(self, wallet=None):
         self.wallet = wallet or WalletManager()
 
+    def _tx_hash_str(self, tx_hash):
+        h = tx_hash.hex() if hasattr(tx_hash, 'hex') else str(tx_hash)
+        return h if h.startswith("0x") else f"0x{h}"
+
     def trade(self, *args, **kwargs):
         # Implement trading logic here
         pass
@@ -210,7 +214,8 @@ class TradingEngine:
                 transfer_tx = erc20_transfer.functions.transfer(pair_address, amount_in_wei).build_transaction(tx_params)
                 signed_transfer = w3.eth.account.sign_transaction(transfer_tx, private_key=self.wallet.private_key)
                 transfer_hash = w3.eth.send_raw_transaction(signed_transfer.raw_transaction)
-                print(f"   ⏳ Waiting for transfer confirmation (Hash: {transfer_hash.hex()})...")
+                transfer_hash_str = self._tx_hash_str(transfer_hash)
+                print(f"   ⏳ Waiting for transfer confirmation (Hash: {transfer_hash_str})...")
                 w3.eth.wait_for_transaction_receipt(transfer_hash, timeout=120)
                 nonce += 1
 
@@ -233,11 +238,12 @@ class TradingEngine:
                 swap_tx = pair.functions.swap(amount0_out, amount1_out, self.wallet.address, b'').build_transaction(tx_params)
                 signed_swap = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
                 tx_hash = w3.eth.send_raw_transaction(signed_swap.raw_transaction)
-                print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash.hex()})...")
+                tx_hash_str = self._tx_hash_str(tx_hash)
+                print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash_str})...")
                 receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
                 if receipt['status'] == 1:
                     print("   ✅ Swap Confirmed (direct pair)!")
-                    return tx_hash.hex()
+                    return tx_hash_str
                 print("   ❌ Swap Failed (direct pair).")
                 return None
             
@@ -272,7 +278,8 @@ class TradingEngine:
                 
                 signed_approve = w3.eth.account.sign_transaction(approve_tx, private_key=self.wallet.private_key)
                 approve_hash = w3.eth.send_raw_transaction(signed_approve.raw_transaction)
-                print(f"   ⏳ Waiting for approval (Hash: {approve_hash.hex()})...")
+                approve_hash_str = self._tx_hash_str(approve_hash)
+                print(f"   ⏳ Waiting for approval (Hash: {approve_hash_str})...")
                 w3.eth.wait_for_transaction_receipt(approve_hash, timeout=60)
                 print(f"   ✅ Approval confirmed!")
                 
@@ -299,15 +306,16 @@ class TradingEngine:
                 swap_tx.pop('chainId', None)
                 signed_tx = w3.eth.account.sign_transaction(swap_tx, private_key=self.wallet.private_key)
             tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
-            print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash.hex()})...")
+            tx_hash_str = self._tx_hash_str(tx_hash)
+            print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash_str})...")
             receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
             # Verify transaction actually succeeded
             if receipt['status'] == 1:
                 print(f"   ✅ Swap Confirmed!")
-                return tx_hash.hex()
+                return tx_hash_str
             else:
                 print(f"   ❌ Swap Failed! Transaction reverted.")
-                print(f"   🔍 Check transaction: {tx_hash.hex()}")
+                print(f"   🔍 Check transaction: {tx_hash_str}")
                 return None
         except Exception as e:
             error_str = str(e).lower()

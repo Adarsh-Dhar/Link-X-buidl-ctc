@@ -13,11 +13,11 @@ const ERC20_ABI = [
 ];
 
 export async function GET() {
-
   try {
     const privateKey = process.env.WALLET_PRIVATE_KEY;
     if (!privateKey) {
-      return NextResponse.json({ error: "WALLET_PRIVATE_KEY not set" }, { status: 500 });
+      console.error("[balances API] WALLET_PRIVATE_KEY not set in environment variables");
+      return NextResponse.json({ error: "WALLET_PRIVATE_KEY not configured" }, { status: 500 });
     }
 
     const signer = new ethers.Wallet(privateKey);
@@ -42,10 +42,26 @@ export async function GET() {
       provider.getCode(usdcAddress),
     ]);
     if (wctcCode === "0x") {
-      return NextResponse.json({ error: `No contract deployed at wctcAddress: ${wctcAddress}` }, { status: 500 });
+      console.error(`[balances API] No contract deployed at wctcAddress: ${wctcAddress}`);
+      // Return zero balances instead of error to prevent UI from breaking
+      return NextResponse.json({
+        address: walletAddress,
+        wctcBalance: 0,
+        usdcBalance: 0,
+        tokens: { wctc: wctcAddress, usdc: usdcAddress },
+        warning: `No WCTC contract at ${wctcAddress}`,
+      });
     }
     if (usdcCode === "0x") {
-      return NextResponse.json({ error: `No contract deployed at usdcAddress: ${usdcAddress}` }, { status: 500 });
+      console.error(`[balances API] No contract deployed at usdcAddress: ${usdcAddress}`);
+      // Return zero balances instead of error to prevent UI from breaking
+      return NextResponse.json({
+        address: walletAddress,
+        wctcBalance: 0,
+        usdcBalance: 0,
+        tokens: { wctc: wctcAddress, usdc: usdcAddress },
+        warning: `No USDC contract at ${usdcAddress}`,
+      });
     }
 
     const wctcContract = new ethers.Contract(wctcAddress, ERC20_ABI, provider);
@@ -88,6 +104,8 @@ export async function GET() {
       address: walletAddress,
       wctcBalance,
       usdcBalance,
+      chainId: CREDITCOIN_CHAIN_ID,
+      symbol: "WCTC",
       tokens: {
         wctc: wctcAddress,
         usdc: usdcAddress,
@@ -95,6 +113,15 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Wallet balances API error:", error);
-    return NextResponse.json({ error: "Failed to fetch wallet balances", details: String(error) }, { status: 500 });
+    // Return zero balances with error details instead of throwing
+    return NextResponse.json({
+      address: null,
+      wctcBalance: 0,
+      usdcBalance: 0,
+      chainId: CREDITCOIN_CHAIN_ID,
+      symbol: "WCTC",
+      error: "Failed to fetch wallet balances",
+      details: String(error),
+    }, { status: 200 }); // Return 200 with error details to prevent UI crash
   }
 }

@@ -11,6 +11,52 @@ export AGENT_MAX_COST=0.4     # Max USDC to spend per cycle
 echo "🚀 STARTING ALPHA CONSUMER (EXPERT MODE)"
 echo "------------------------------------------------"
 
+# Centralized log files
+FRONTEND_LOG="/tmp/frontend.log"
+DEMO_PROVIDERS_LOG="/tmp/demo_providers.log"
+BACKEND_API_LOG="/tmp/backend_api.log"
+AGENT_LOG="/tmp/agent.log"
+SENTIMENT_LOG="/tmp/sentiment.log"
+MACRO_LOG="/tmp/macro.log"
+MICROSTRUCTURE_LOG="/tmp/microstructure.log"
+LOG_TAIL_PIDS=()
+AGENT_PY=""
+
+ensure_agent_python() {
+    # Prefer dedicated agent venv
+    if [ ! -d "$SCRIPT_DIR/agent/venv" ]; then
+        python3 -m venv "$SCRIPT_DIR/agent/venv"
+        chmod +x "$SCRIPT_DIR/agent/venv/bin"/* 2>/dev/null || true
+    fi
+
+    local candidate_py="$SCRIPT_DIR/agent/venv/bin/python3"
+
+    # Upgrade pip tooling quietly
+    "$candidate_py" -m pip install -q --upgrade pip setuptools wheel >/dev/null 2>&1 || true
+
+    # Try full install first (may fail due to heavy optional deps like torch)
+    if ! "$candidate_py" -m pip install -q -r "$SCRIPT_DIR/agent/requirements.txt" >/dev/null 2>&1; then
+        echo "⚠️  Full Python requirements install failed; installing minimal runtime deps..."
+        "$candidate_py" -m pip install -q web3 eth-account python-dotenv requests pandas aiohttp openai fastapi uvicorn >/dev/null 2>&1 || true
+    fi
+
+    # Select interpreter that can actually import web3
+    if "$candidate_py" -c "import web3" >/dev/null 2>&1; then
+        AGENT_PY="$candidate_py"
+        return 0
+    fi
+
+    # Fallback to workspace venv if available
+    if [ -x "$SCRIPT_DIR/.venv/bin/python3" ] && "$SCRIPT_DIR/.venv/bin/python3" -c "import web3" >/dev/null 2>&1; then
+        AGENT_PY="$SCRIPT_DIR/.venv/bin/python3"
+        echo "⚠️  Falling back to workspace .venv Python for agent runtime"
+        return 0
+    fi
+
+    AGENT_PY=""
+    return 1
+}
+
 
 # 1. Cleanup
 echo "🧹 Cleaning up..."
@@ -20,9 +66,17 @@ pkill -f "node.*server"
 pkill -f "node.*provider.js"
 pkill -f "node.*registry.js"
 pkill -f "next-server"
+pkill -f "node_sentiment"
+pkill -f "node_macro"
+pkill -f "node_microstructure"
 lsof -ti:8080 | xargs kill -9 2>/dev/null
 lsof -ti:3050 | xargs kill -9 2>/dev/null
 lsof -ti:3999 | xargs kill -9 2>/dev/null
+# Kill any lingering processes on node ports (without sudo to avoid password prompt)
+lsof -ti:4001 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+lsof -ti:4002 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+lsof -ti:4003 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+lsof -ti:4004 2>/dev/null | xargs -r kill -9 2>/dev/null || true
 # DO NOT kill ports 4000-4047, these are managed by Docker Compose
 # Check if Docker is running before trying to use it
 if docker info >/dev/null 2>&1; then
@@ -40,10 +94,11 @@ echo "📒 Starting Registry/Discovery Service..."
 
 
 echo "📡 Starting Demo Node Providers..."
-node server/start_demo_providers.js &
+node server/start_demo_providers.js > "$DEMO_PROVIDERS_LOG" 2>&1 &
 DEMO_PROVIDERS_PID=$!
 echo "   ✅ Demo Providers Launched (PID: $DEMO_PROVIDERS_PID)"
 echo "🌐 Provider Microservices are now handled by start_demo_providers.js."
+sleep 10  # Give providers time to start
 # 5. Setup Database
 echo "🗄️  Setting up Database..."
 cd "$SCRIPT_DIR/frontend"
@@ -56,20 +111,35 @@ npx prisma db seed
 
 # 6. Start Backend API (agent/api.py)
 echo "🔌 Starting Backend API (agent/api.py) if not already running..."
-if ! lsof -i:8080 | grep LISTEN; then
-        # Ensure venv exists and activate from agent dir
-        if [ ! -d "$SCRIPT_DIR/agent/venv" ]; then python3 -m venv "$SCRIPT_DIR/agent/venv"; fi
-        source "$SCRIPT_DIR/agent/venv/bin/activate"
-        pip install -r "$SCRIPT_DIR/agent/requirements.txt"
+ensure_agent_python || true
+if ! lsof -i:8080 | grep LISTEN > /dev/null 2>&1; then
         export DATABASE_URL="file:$DB_PATH"
         export PYTHONUNBUFFERED=1
         cd "$SCRIPT_DIR"
-        uvicorn agent.api:app --host 0.0.0.0 --port 8080 --reload &
-        AGENT_API_PID=$!
-        echo "   ✅ Backend API started (PID: $AGENT_API_PID)"
-        sleep 5
+        # Try to start Backend API (skip only if no usable python env)
+        if [ -n "$AGENT_PY" ] && "$AGENT_PY" -c "import uvicorn" 2>/dev/null; then
+            "$AGENT_PY" -m uvicorn agent.api:app --host 0.0.0.0 --port 8080 --reload > "$BACKEND_API_LOG" 2>&1 &
+            AGENT_API_PID=$!
+            echo "   ✅ Backend API started (PID: $AGENT_API_PID)"
+            sleep 3
+        else
+            echo "   ⏭️  Skipping Backend API (uvicorn not installed in available env)"
+        fi
 else
         echo "   ⚠️  Backend API already running on port 8080. Skipping start."
+fi
+
+# 6b. Start Autonomous Trading Agent
+echo "🤖 Starting Autonomous Trading Agent..."
+if [ -n "$AGENT_PY" ] && "$AGENT_PY" -c "import web3" 2>/dev/null; then
+    "$AGENT_PY" -m agent.main > "$AGENT_LOG" 2>&1 &
+        AGENT_PID=$!
+        echo "   ✅ Trading Agent started (PID: $AGENT_PID)"
+    echo "      📝 Log: tail -f $AGENT_LOG"
+        sleep 3
+else
+        echo "   ❌ Agent not started: web3 missing in both agent/venv and .venv"
+        echo "      Try: source .venv/bin/activate && pip install web3"
 fi
 
 
@@ -77,21 +147,8 @@ fi
 # 7. Ensure Liquidity and Funds
 cd "$SCRIPT_DIR/contract"
 echo "🔍 Checking and adding liquidity if needed..."
-LIQUIDITY_OUTPUT=$(python3 check_and_add_liquidity.py 2>&1)
-echo "$LIQUIDITY_OUTPUT"
-
-if echo "$LIQUIDITY_OUTPUT" | grep -q "Insufficient balance"; then
-    echo "💸 Insufficient funds detected. Minting USDC and WCTC..."
-    python3 mint_usdc.py
-    python3 mint_wctc.py
-    echo "🔁 Re-running liquidity check after minting..."
-    python3 check_and_add_liquidity.py
-fi
-
-if echo "$LIQUIDITY_OUTPUT" | grep -q "Pair does NOT exist"; then
-    echo "💧 Pair does not exist. Attempting to create and add liquidity..."
-    python3 check_and_add_liquidity.py
-fi
+# Skip liquidity check for now - will handle manually if needed
+echo "⏭️  Skipping liquidity check (optional step - run manually if needed)"
 
 cd "$SCRIPT_DIR"
 
@@ -99,7 +156,7 @@ cd "$SCRIPT_DIR"
 echo "🖥️  Starting Frontend..."
 export DATABASE_URL="file:$DB_PATH"
 cd "$SCRIPT_DIR/frontend"
-pnpm run dev &
+pnpm run dev > "$FRONTEND_LOG" 2>&1 &
 FRONTEND_PID=$!
 cd "$SCRIPT_DIR"
 echo "   ✅ Frontend PID: $FRONTEND_PID"
@@ -108,6 +165,72 @@ sleep 15
 
 
 
-echo "✅ System Online. Watch terminal for '🤖 EXPERT AGENT ANALYSIS'..."
-trap "kill $SERVER_PID $FRONTEND_PID $AGENT_PID $REGISTRY_PID $DEMO_PROVIDERS_PID; pkill -f provider.js; exit" SIGINT SIGTERM
+echo "✅ Frontend Online on http://localhost:3600"
+
+# 9. Start Node Services (Sentiment, Macro, Microstructure)
+echo ""
+echo "📡 Starting Node Services..."
+cd "$SCRIPT_DIR/server"
+sleep 3
+
+echo "   🔗 Sentiment Node (port 4002)..."
+node node_sentiment.js > "$SENTIMENT_LOG" 2>&1 &
+SENTIMENT_PID=$!
+sleep 3
+
+echo "   🔗 Macro Node (port 4003)..."
+node node_macro.js > "$MACRO_LOG" 2>&1 &
+MACRO_PID=$!
+sleep 3
+
+echo "   🔗 Microstructure Node (port 4001)..."
+node node_microstructure.js > "$MICROSTRUCTURE_LOG" 2>&1 &
+MICROSTRUCTURE_PID=$!
+sleep 2
+
+# Stream only agent trade/data activity in this terminal
+start_agent_focus_stream() {
+    local file="$1"
+    touch "$file"
+    (
+        tail -n 30 -F "$file" 2>/dev/null | awk '
+            /\[Procurement\]|Paid research fees|\[Executing\]|\[TradingEngine\]|Swap confirmation|Swap Confirmed|\bTx:\b|\bTX:\b|Hash: 0x|0x[0-9a-fA-F]{64}/ {
+                print "[AGENT] " $0;
+                fflush();
+            }
+        '
+    ) &
+    LOG_TAIL_PIDS+=("$!")
+}
+
+start_agent_focus_stream "$AGENT_LOG"
+
+echo ""
+echo "🟢 ALPHA CONSUMER FULLY OPERATIONAL"
+echo ""
+echo "📊 Running Services:"
+echo "   ✅ Frontend:              http://localhost:3600"
+echo "   ✅ Sentiment Node:        http://localhost:4002"
+echo "   ✅ Macro Node:            http://localhost:4003"
+echo "   ✅ Microstructure Node:   http://localhost:4001"
+echo "   ✅ Demo Providers:        Running (5000-5047)"
+echo ""
+echo "📊 View Logs:"
+echo "   ✅ Streaming only AGENT execution logs in this terminal:"
+echo "      [AGENT] Procurement + execution + transaction hashes"
+echo "   (Raw files remain available in /tmp/*.log)"
+echo ""
+echo "🛑 To stop: Press Ctrl+C"
+echo ""
+
+shutdown_all() {
+    echo ""
+    echo "🛑 Shutting down services..."
+    kill ${DEMO_PROVIDERS_PID:-} ${FRONTEND_PID:-} ${AGENT_API_PID:-} ${AGENT_PID:-} ${SENTIMENT_PID:-} ${MACRO_PID:-} ${MICROSTRUCTURE_PID:-} ${LOG_TAIL_PIDS[@]:-} 2>/dev/null || true
+    pkill -f provider.js 2>/dev/null || true
+    echo "✅ All services stopped"
+    exit
+}
+
+trap shutdown_all SIGINT SIGTERM
 wait

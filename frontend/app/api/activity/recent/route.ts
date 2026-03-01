@@ -19,16 +19,18 @@ export async function GET() {
       take: 10,
     });
 
-    // 2. Fetch recently purchased nodes
-    const recentNodePurchases = await prisma.alphaNode.findMany({
+    // 2. Fetch recently whitelisted/blacklisted nodes from agent activities
+    const recentWhitelistEvents = await prisma.agentActivity.findMany({
       where: {
-        lastPurchaseTime: {
+        timestamp: {
           gte: thirtyMinutesAgo,
         },
-        isPurchased: true,
+        type: {
+          in: ['whitelist_node', 'blacklist_node'],
+        },
       },
       orderBy: {
-        lastPurchaseTime: 'desc',
+        timestamp: 'desc',
       },
       take: 10,
     });
@@ -92,16 +94,32 @@ export async function GET() {
         timestamp: trade.timestamp,
         icon: 'trade',
       })),
-      ...recentNodePurchases.map((node) => ({
-        id: node.id,
-        type: 'node_purchase',
-        title: `Purchased ${node.name}`,
-        description: `Quality: ${node.qualityScore}% | Latency: ${node.latencyMs}ms`,
-        value: node.price ?? 0,
-        isPositive: true,
-        timestamp: node.lastPurchaseTime,
-        icon: 'node',
-      })),
+      ...recentWhitelistEvents.map((activity) => {
+        let metadata: Record<string, any> | null = null;
+        if (activity.metadata) {
+          try {
+            metadata = JSON.parse(activity.metadata);
+          } catch {
+            metadata = null;
+          }
+        }
+
+        const nodeName = metadata?.nodeName ?? activity.title ?? 'Node';
+        const isWhitelist = activity.type === 'whitelist_node';
+
+        return {
+          id: activity.id,
+          type: activity.type,
+          title: isWhitelist ? `Whitelisted ${nodeName}` : `Blacklisted ${nodeName}`,
+          description: isWhitelist 
+            ? `${nodeName} is now available for agent trading` 
+            : `${nodeName} excluded from agent trading`,
+          value: 0,
+          isPositive: isWhitelist,
+          timestamp: activity.timestamp,
+          icon: 'node',
+        };
+      }),
       ...agentActivities.map((activity) => {
         let metadata: Record<string, any> | null = null;
         if (activity.metadata) {

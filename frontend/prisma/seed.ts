@@ -4,8 +4,9 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🌱 Starting seed with schema-aligned Alpha Nodes...");
 
-  // Clear existing data to avoid constraint errors
+  // Clear existing data to avoid constraint errors (order matters due to foreign keys)
   await prisma.tradeDecision.deleteMany();
+  await prisma.logRating.deleteMany(); // Delete before DataLog (has FK reference)
   await prisma.dataLog.deleteMany();
   await prisma.agentActivity.deleteMany();
   await prisma.alphaNode.deleteMany();

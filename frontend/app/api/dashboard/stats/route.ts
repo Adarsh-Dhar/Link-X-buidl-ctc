@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    // Extract wallet address from query params (if provided)
+    const { searchParams } = new URL(req.url);
+    const walletAddress = searchParams.get('walletAddress');
+
     // 1. Fetch Aggregates
     const tradeStats = await prisma.trade.aggregate({
       _count: {
@@ -24,10 +28,10 @@ export async function GET() {
       },
     });
 
-    // 3. Count Purchased Alpha Nodes
+    // 3. Count Whitelisted Alpha Nodes
     const alphaCount = await prisma.alphaNode.count({
       where: {
-        isPurchased: true,
+        whitelisted: true,
       },
     });
 

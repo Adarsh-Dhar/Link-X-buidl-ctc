@@ -6,7 +6,7 @@ do
   for comp in 0 1
   do
     echo "Starting provider for category $cat, competitor $comp..."
-    node server/provider.js $cat $comp &
+    node provider.js $cat $comp &
   done
 done
 

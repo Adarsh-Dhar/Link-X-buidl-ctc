@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 
-// This script launches all demo provider microservices as described in demo_providers.js
+// This script launches all demo provider microservices
 const { spawn } = require('child_process');
 const path = require('path');
 
-const PROVIDERS_PATH = path.join(__dirname, 'demo_providers.js');
+// Launch the providers using the bash script
+const PROVIDERS_SCRIPT = path.join(__dirname, 'start_providers.sh');
 
-const child = spawn('node', [PROVIDERS_PATH], {
+const child = spawn('bash', [PROVIDERS_SCRIPT], {
   stdio: 'inherit',
   env: process.env,
+  cwd: __dirname,
 });
 
 child.on('close', (code) => {

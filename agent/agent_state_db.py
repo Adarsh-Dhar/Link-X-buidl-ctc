@@ -3,8 +3,8 @@ import os
 from datetime import datetime
 
 class AgentStateDB:
-    def record_node_purchase(self, node_title, cost=1.0):
-        """Logs node purchase for the 'Data Stream'."""
+    def record_node_purchase(self, node_title, cost=1.0, wallet_address="0x0000000000000000000000000000000000000000"):
+        """Logs node purchase for the 'Data Stream' as an activity record."""
         import json
         from uuid import uuid4
         import time
@@ -13,7 +13,20 @@ class AgentStateDB:
                 conn = self._get_connection()
                 cursor = conn.cursor()
                 now = datetime.utcnow().isoformat(timespec='milliseconds') + 'Z'
+                
+                # Get node ID by title
+                cursor.execute("SELECT id FROM AlphaNode WHERE title = ?", (node_title,))
+                node_row = cursor.fetchone()
+                if not node_row:
+                    print(f"   ⚠️ [DB] Node '{node_title}' not found, skipping purchase record")
+                    conn.close()
+                    return
+                
+                node_id = node_row[0]
+                
+                # Update AlphaNode lastPurchaseTime
                 cursor.execute("UPDATE AlphaNode SET lastPurchaseTime = ? WHERE title = ?", (now, node_title))
+                
                 # Insert into AgentActivity with required fields only, including id
                 cursor.execute("""
                     INSERT INTO AgentActivity (id, type, title, description, nodePrice, timestamp, metadata)

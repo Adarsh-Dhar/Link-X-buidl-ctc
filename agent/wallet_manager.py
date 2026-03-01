@@ -156,7 +156,8 @@ class WalletManager:
             # Sign and send
             signed = self.w3.eth.account.sign_transaction(tx_base, self.private_key)
             tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
-            print(f"   💸 [WalletManager] Sent {amount} USDC to {destination}. Tx: {tx_hash.hex()}")
+            tx_hash_str = tx_hash.hex() if str(tx_hash).startswith("0x") else f"0x{tx_hash.hex()}"
+            print(f"   💸 [WalletManager] Sent {amount} USDC to {destination}. Tx: {tx_hash_str}")
             
             # Wait for confirmation
             try:
@@ -166,7 +167,7 @@ class WalletManager:
                 print(f"   ⚠️  [WalletManager] Transaction may still be pending: {e}")
             
             add_spend(amount)
-            return tx_hash.hex()
+            return tx_hash_str
             
         except Exception as e:
             print(f"   ❌ [WalletManager] Transfer failed: {e}")
