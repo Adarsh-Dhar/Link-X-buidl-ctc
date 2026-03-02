@@ -28,10 +28,16 @@ export async function GET(req: Request) {
       },
     });
 
-    // 3. Count Whitelisted Alpha Nodes
-    const alphaCount = await prisma.alphaNode.count({
+    // 3. Count Today's Node Purchases (Daily Transaction Count)
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    
+    const alphaCount = await prisma.agentActivity.count({
       where: {
-        whitelisted: true,
+        type: 'node_purchase',
+        timestamp: {
+          gte: startOfToday,
+        },
       },
     });
 

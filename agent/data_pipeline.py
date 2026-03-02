@@ -8,6 +8,7 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from .data_consumer import fetch_node_data
+from .transaction_logger import get_logger
 
 class DataPipeline:
     def __init__(self, market_manager):
@@ -29,14 +30,28 @@ class DataPipeline:
         try:
             headers = {
                 "X-402-Payment-Proof": tx_hash,
+                "x-payment-proof": tx_hash,
                 "Content-Type": "application/json"
             }
-            
-            res = requests.post(
-                f"{endpoint_url}/feed",
-                headers=headers,
-                timeout=10
-            )
+
+            # Some providers expose /feed at root, some under endpoint path
+            candidate_urls = [f"{endpoint_url}/feed"]
+            if "/api/" in endpoint_url:
+                base = endpoint_url.split("/api/", 1)[0]
+                candidate_urls.append(f"{base}/feed")
+
+            res = None
+            for url in candidate_urls:
+                try:
+                    res = requests.post(url, headers=headers, timeout=10)
+                    if res.status_code == 200:
+                        break
+                except Exception:
+                    continue
+
+            if res is None:
+                print(f"   ❌ [x402 Feed] Could not reach feed endpoint for node {node_id}")
+                return None
             
             if res.status_code == 200:
                 data = res.json()
@@ -65,7 +80,12 @@ class DataPipeline:
         Execute real x402 purchase of a single node.
         In simulation mode, returns mock signal without blockchain payment.
         """
-        if self.simulation_mode:
+        sim_mode = getattr(self, "simulation_mode", os.getenv("SIMULATION_MODE", "false").lower() == "true")
+        if not hasattr(self, "simulation_mode"):
+            self.simulation_mode = sim_mode
+            print("   ⚠️  [DataPipeline] simulation_mode missing on instance; recovered from env.")
+
+        if sim_mode:
             print(f"[DataPipeline] SIMULATION: Mock purchase of node {node_id}")
             import asyncio
             await asyncio.sleep(0.5)  # Simulate network latency
@@ -78,58 +98,106 @@ class DataPipeline:
         
         print(f"[DataPipeline] Real purchase of node: {node_id}")
         
-        # Fetch node details from database
+        # Fetch node details from API (try both known endpoints)
         import asyncio
         try:
-            res = requests.get(f"http://localhost:3600/api/nodes", timeout=5)
-            if res.status_code == 200:
-                nodes = res.json()
-                target_node = next((n for n in nodes if n.get('id') == node_id), None)
-                
-                if not target_node:
-                    print(f"   ❌ Node {node_id} not found in database")
-                    return None
-                
-                endpoint_url = target_node.get('endpointUrl')
-                price = float(target_node.get('price', 0.0))
-                provider_address = target_node.get('providerAddress')
+            nodes = None
+            source_endpoint = None
+            for _ in range(6):
+                for endpoint in ["http://localhost:3600/api/nodes", self.nodes_api_url]:
+                    try:
+                        res = requests.get(endpoint, timeout=5)
+                        if res.status_code == 200:
+                            nodes = res.json()
+                            source_endpoint = endpoint
+                            break
+                        else:
+                            print(f"   ⚠️  [x402] Node catalog endpoint returned {res.status_code}: {endpoint}")
+                    except Exception as inner_e:
+                        print(f"   ⚠️  [x402] Node catalog endpoint failed: {endpoint} ({inner_e})")
+                if nodes is not None:
+                    break
+                await asyncio.sleep(5)
 
-                # If provider address is available, pay directly and use tx hash as proof
-                if provider_address and endpoint_url:
-                    from .wallet_manager import WalletManager
-                    wallet_manager = WalletManager()
-                    print(f"   💸 [x402] Transferring {price} USDC to {provider_address}...")
-                    tx_hash = wallet_manager.transfer_usdc(provider_address, price)
-                    if not tx_hash:
-                        print(f"   ❌ [x402] Payment transaction failed for node {node_id}")
-                        return None
+            if nodes is None:
+                print("   ❌ [x402] Could not load node catalog from frontend API")
+                return None
 
-                    signal = await self.fetch_with_proof(endpoint_url, tx_hash, node_id)
-                else:
-                    # Fallback to legacy flow if provider address is missing
-                    def sync_fetch():
-                        return fetch_node_data(
-                            node_url=endpoint_url,
-                            api_key=target_node.get('apiKey'),
-                            price=price,
-                            category=target_node.get('category')
-                        )
-                    
-                    # Use run_in_executor to handle sync function in async context
-                    loop = asyncio.get_event_loop()
-                    signal = await loop.run_in_executor(None, sync_fetch)
+            if isinstance(nodes, dict) and "nodes" in nodes:
+                nodes = nodes.get("nodes", [])
+
+            if not isinstance(nodes, list):
+                print(f"   ❌ [x402] Unexpected node catalog payload from {source_endpoint}")
+                return None
+
+            target_node = next((n for n in nodes if str(n.get('id')) == str(node_id)), None)
+            if target_node is None:
+                target_node = next((n for n in nodes if str(n.get('title', '')).strip().lower() == str(node_id).strip().lower()), None)
                 
-                if signal:
-                    print(f"   ✅ Real x402 purchase successful: {node_id}")
-                    return {
-                        "node_id": node_id, 
-                        "signal": signal.value if hasattr(signal, 'value') else signal,
-                        "timestamp": datetime.utcnow().isoformat(),
-                        "real_purchase": True
-                    }
-                else:
-                    print(f"   ❌ Real x402 purchase failed: {node_id}")
+            if not target_node:
+                print(f"   ❌ Node {node_id} not found in node catalog")
+                return None
+                
+            endpoint_url = target_node.get('endpointUrl') or target_node.get('endpoint') or target_node.get('url')
+            price = float(target_node.get('price', 0.0) or 0.0)
+            provider_address = (
+                target_node.get('providerAddress')
+                or target_node.get('providerWallet')
+                or target_node.get('walletAddress')
+            )
+
+            # If provider address is available, pay directly and use tx hash as proof
+            if provider_address and endpoint_url:
+                from .wallet_manager import WalletManager
+                wallet_manager = WalletManager()
+                print(f"   💸 [x402] Transferring {price} USDC to {provider_address}...")
+                tx_hash = wallet_manager.transfer_usdc(provider_address, price)
+                if not tx_hash:
+                    print(f"   ❌ [x402] Payment transaction failed for node {node_id}")
                     return None
+                print(f"   📝 [x402 TX] {tx_hash} | {price} USDC → {provider_address} | Node: {node_id}")
+                get_logger().log_x402_payment(
+                    tx_hash=tx_hash,
+                    amount=price,
+                    recipient=provider_address,
+                    node_id=target_node.get('id', node_id),
+                    node_name=target_node.get('title', str(node_id)),
+                    data_type=target_node.get('category', 'unknown')
+                )
+
+                signal = await self.fetch_with_proof(endpoint_url, tx_hash, node_id)
+            else:
+                # Fallback to legacy flow if provider address is missing
+                if not endpoint_url:
+                    print(f"   ❌ [x402] Node {node_id} missing endpoint URL")
+                    return None
+
+                def sync_fetch():
+                    return fetch_node_data(
+                        node_url=endpoint_url,
+                        api_key=target_node.get('apiKey'),
+                        price=price,
+                        category=target_node.get('category'),
+                        node_id=target_node.get('id'),
+                        node_name=target_node.get('title')
+                    )
+
+                # Use run_in_executor to handle sync function in async context
+                loop = asyncio.get_event_loop()
+                signal = await loop.run_in_executor(None, sync_fetch)
+
+            if signal:
+                print(f"   ✅ Real x402 purchase successful: {node_id}")
+                return {
+                    "node_id": node_id,
+                    "signal": signal.value if hasattr(signal, 'value') else signal,
+                    "tx_hash": tx_hash if provider_address and endpoint_url else None,
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "real_purchase": True
+                }
+
+            print(f"   ❌ Real x402 purchase failed: {node_id}")
+            return None
                     
         except Exception as e:
             print(f"   ❌ [DataPipeline Error] {e}")
@@ -141,10 +209,10 @@ class DataPipeline:
         Matches the naming convention expected by PredictiveAgent.
         """
         try:
-            res = requests.get("http://localhost:3600/api/dashboard/chart", timeout=5)
+            res = requests.get("http://localhost:3600/api/dashboard/chart", timeout=2)
             if res.status_code != 200:
                 print(f"⚠️ [Pipeline] API returned status {res.status_code}")
-                return None
+                return self._generate_mock_price_data()
             raw_data = res.json()
             # Extract data array if wrapped in an object
             if isinstance(raw_data, dict) and "data" in raw_data:
@@ -161,9 +229,27 @@ class DataPipeline:
                 # Log success for debugging
                 print(f"✅ [Pipeline] Synced {len(df)} price points.")
             return df
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            # Frontend not ready yet, use mock data
+            return self._generate_mock_price_data()
         except Exception as e:
-            print(f"❌ [Pipeline Error] {e}")
-            return None
+            print(f"⚠️ [Pipeline] Chart fetch error: {e}")
+            return self._generate_mock_price_data()
+
+    def _generate_mock_price_data(self):
+        """Generate synthetic price data when frontend API is unavailable."""
+        import random
+        now = datetime.now()
+        base_price = 100.0
+        data = []
+        for i in range(60):
+            timestamp = (now - timedelta(minutes=60-i)).isoformat()
+            # Random walk with slight upward bias
+            price = base_price + random.gauss(0, 2) + (i * 0.05)
+            data.append({"timestamp": timestamp, "price": price, "close": price})
+        df = pd.DataFrame(data)
+        print(f"⚠️  [Pipeline] Using mock price data (60 points, frontend unavailable)")
+        return df
 
     def __init__(self, market_manager):
         self.market = market_manager
@@ -171,6 +257,9 @@ class DataPipeline:
         self.nodes_api_url = "http://localhost:3600/api/market/nodes"
         # TOOL_CATEGORIES will be dynamically populated
         self.TOOL_CATEGORIES = {}
+        self.simulation_mode = os.getenv("SIMULATION_MODE", "false").lower() == "true"
+        if self.simulation_mode:
+            print("⚠️  [DataPipeline] SIMULATION_MODE enabled - using mock signals instead of real x402 payments")
 
     def fetch_candles(self):
         """

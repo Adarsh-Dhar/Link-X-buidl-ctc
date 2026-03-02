@@ -57,7 +57,7 @@ export function DecisionLog() {
 
               return (
                 <TableRow key={key}>
-                  <TableCell className="font-bold text-primary uppercase">{details.action}</TableCell>
+                  <TableCell className="font-bold text-primary">{details.action}</TableCell>
                   <TableCell>{details.amount}</TableCell>
                   <TableCell className="text-right text-muted-foreground text-xs">
                     {new Date(d.decidedAt).toLocaleString()}

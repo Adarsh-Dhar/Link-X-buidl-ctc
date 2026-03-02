@@ -108,13 +108,14 @@ class AgentStateDB:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             # Fetch ALL nodes regardless of status to ensure the AI sees 'something'
-            cursor.execute("SELECT title, category, reliabilityScore, description, lastPurchaseTime FROM AlphaNode")
+            cursor.execute("SELECT id, title, category, reliabilityScore, description, lastPurchaseTime FROM AlphaNode")
             nodes = cursor.fetchall()
             conn.close()
 
             catalog = []
             for n in nodes:
                 catalog.append({
+                    "id": n['id'],
                     "title": n['title'],
                     "specialty": n['category'],
                     "description": n['description'] or "Market data provider",

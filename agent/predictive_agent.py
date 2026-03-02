@@ -2,20 +2,19 @@ import os
 import time
 import json
 import asyncio
+import io
 import pandas as pd
 from datetime import datetime
+from contextlib import redirect_stdout, redirect_stderr
+from web3 import Web3
 from .agent_state_db import AgentStateDB
 from dotenv import load_dotenv
 from pathlib import Path
+from .transaction_logger import get_logger
+
 # Explicitly load the root .env and agent/.env
 load_dotenv(dotenv_path=Path(__file__).parent.parent / '.env')
 load_dotenv(dotenv_path=Path(__file__).parent / '.env', override=True)
-
-# Debug: Print loaded WCTC env variables
-print("[DEBUG] predictive_agent.py loaded env:")
-for key, value in os.environ.items():
-    if key.startswith("WCTC") or key.startswith("USDC"):
-        print(f"{key}={value}")
 
 class PredictiveAgent:
     def __init__(self, wallet_manager, node_connector, market_analyst, trading_engine, strategist):
@@ -29,11 +28,17 @@ class PredictiveAgent:
         self.intelligence_cache = {} # { "NodeName": {"report": "...", "timestamp": 123.4} }
         self.current_position = "NEUTRAL"
         self.last_trade_confidence = 0.0
+        self.last_trade_time = 0.0
         self.risk_threshold = 0.05
         self.forced_bias = None
         self.data_cache = {} # Stores: { "NodeName": {"data": "...", "timestamp": 12345} }
+        self._token_decimals_cache = {}
+        self._last_logged_swap_tx = None
         # Allow max_slippage to be set via env or default to 1000
         self.max_slippage = float(os.getenv("MAX_SLIPPAGE", "1000"))
+        # Continuous trading mode: keep executing while bias remains directional
+        self.continuous_trading = os.getenv("CONTINUOUS_TRADING", "true").lower() in ("1", "true", "yes")
+        self.min_trade_interval_sec = int(os.getenv("MIN_TRADE_INTERVAL_SEC", "10"))
 
     def check_for_overrides(self):
         """Checks for overrides using ABSOLUTE paths."""
@@ -49,21 +54,17 @@ class PredictiveAgent:
                         self.short_term_memory['human_intel'] = ctx
                     if self.forced_bias:
                         self.forced_bias = self.forced_bias.upper()
-                        print(f"   🎯 [OVERRIDE DETECTED] Bias: {self.forced_bias}")
             except Exception:
                 pass
         else:
             self.forced_bias = None
 
     async def run_cycle(self):
-        print(f"\n" + "═"*60)
-        print(f"♟️  PREDICTIVE AGENT CYCLE - {datetime.now().strftime('%H:%M:%S')}")
         self.check_for_overrides()
 
         # 2. Get Basic Market Data
         df = await self.analyst.get_latest_tape()
         if df is None or df.empty:
-            print("   ❌ [PredictiveAgent] No price data available.")
             return
         # Ensure 'close' column exists, fallback to 'price' if needed
         if 'close' in df.columns:
@@ -78,51 +79,93 @@ class PredictiveAgent:
         }
 
         # --- SCOUT PHASE ---
-        print("   🔎 [Scout] Assessing Node Catalog...")
         node_catalog = self.state_db.get_active_nodes_catalog()
         purchased_intel = {}
         if node_catalog:
             # Ask AI which nodes are relevant
+            print("   🔎 [Scout] Assessing node catalog...")
             procurement = await self.strategist.assess_data_needs(initial_snapshot, node_catalog)
             requested_nodes = procurement.get('nodes_to_buy', [])
+            print(f"   📋 [Scout] Requested nodes: {requested_nodes}")
             if requested_nodes:
                 for node in requested_nodes:
-                    last_buy_time = self.short_term_memory.get(f"last_buy_{node}", 0)
+                    requested_name = str(node).strip()
+                    requested_lower = requested_name.lower()
+
+                    # Match strategist output (title) back to catalog entry
+                    matched = next(
+                        (
+                            n for n in node_catalog
+                            if str(n.get('title', '')).strip().lower() == requested_lower
+                            or str(n.get('id', '')).strip().lower() == requested_lower
+                        ),
+                        None
+                    )
+                    if matched is None:
+                        matched = next(
+                            (
+                                n for n in node_catalog
+                                if requested_lower in str(n.get('title', '')).lower()
+                                or str(n.get('title', '')).lower() in requested_lower
+                            ),
+                            None
+                        )
+
+                    if matched is None:
+                        print(f"   ⚠️  [Procurement] Requested node not found in catalog: {requested_name}")
+                        continue
+
+                    node_id = matched.get('id') or matched.get('title')
+                    node_title = matched.get('title') or requested_name
+                    node_key = node_title
+                    last_buy_time = self.short_term_memory.get(f"last_buy_{node_key}", 0)
+
                     if time.time() - last_buy_time < 300:
-                        print(f"   ♻️  [Cache] Reusing fresh report from {node} (Bought {int(time.time() - last_buy_time)}s ago)")
-                        # Optionally, you could store the last report in memory for more realism
-                        # purchased_intel[node] = self.short_term_memory.get(f"report_{node}")
+                        print(f"   ♻️  [Cache] Reusing fresh report from {node_key}")
                     else:
-                        print(f"   💳 [Procurement] Buying NEW intelligence from {node}")
-                        purchased_intel[node] = f"PAID_REPORT: {node} confirms trend validity."
-                        self.state_db.record_node_purchase(node, 1.0)  # 1.0 is a demo cost
-                        self.short_term_memory[f"last_buy_{node}"] = time.time()
-                        print(f"      💸 Paid research fees to {node}")
+                        print(f"   💳 [Procurement] Buying intelligence from {node_key}")
+
+                        # Real x402 purchase path
+                        purchase = await self.analyst.purchase_single_node(node_id)
+                        if purchase:
+                            signal = purchase.get('signal')
+                            purchased_intel[node_key] = signal
+                            self.state_db.record_node_purchase(node_key, float(matched.get('price', 1.0) or 1.0))
+                            self.short_term_memory[f"last_buy_{node_key}"] = time.time()
+                            tx_hash = purchase.get('tx_hash')
+                            if tx_hash:
+                                print(f"      🧾 [x402 TX] {tx_hash} | Node: {node_key}")
+                            print(f"      💸 Paid research fees to {node_key}")
+                        else:
+                            print(f"   ❌ [Procurement] Purchase failed for {node_key}")
             else:
-                print("   💰 [Procurement] No paid data requested by AI.")
+                print("   💰 [Procurement] No nodes requested by AI")
         # --- END SCOUT PHASE ---
 
         # 4. TRADER PHASE
         # Update full_context to include the intelligence we just 'bought'
         full_context = {**initial_snapshot, "purchased_intelligence": purchased_intel}
+        print("   🧠 [Strategist] Analyzing market...")
         decision = await self.strategist.get_strategy(full_context, self.short_term_memory)
         bias = decision.get('execution_bias', 'NEUTRAL')
         conf = float(decision.get('risk_confidence', 0.0))
-        print(f"   🧠 [Strategist] {bias} ({conf:.2f}) | {decision.get('reasoning')[:60]}...")
-        # Log the AI analysis as a structured decision for the frontend
-        self.state_db.record_trade_decision({
-            "action": bias,
-            "ticker": "WCTC/USDC",
-            "signal": conf,
-            "reason": decision.get('reasoning', '')
-        })
+        print(f"   📊 [Strategist] Decision: {bias} (confidence: {conf:.2f})")
         should_trade = False
         if bias != self.current_position:
-            print(f"   🔄 [Flip] Switching {self.current_position} -> {bias}")
             should_trade = True
+            print(f"   🔄 [Position Change] {self.current_position} -> {bias}")
+        elif self.continuous_trading and bias in ("LONG", "SHORT"):
+            seconds_since_trade = time.time() - float(self.last_trade_time or 0)
+            if seconds_since_trade >= self.min_trade_interval_sec:
+                should_trade = True
+                print(f"   ♻️  [Continuous] Re-entering {bias} after {seconds_since_trade:.0f}s")
+            else:
+                print(f"   ⏱️  [Continuous] Waiting {self.min_trade_interval_sec - seconds_since_trade:.0f}s before next {bias} trade")
         elif bias == self.current_position and conf > (self.last_trade_confidence + 0.15):
-            print(f"   📈 [Scale In] Conviction increased ({self.last_trade_confidence:.2f} -> {conf:.2f})")
             should_trade = True
+            print(f"   📈 [Scale In] Conviction increased ({self.last_trade_confidence:.2f} -> {conf:.2f})")
+        else:
+            print(f"   ⏳ [Hold] Maintaining {self.current_position} position")
         if should_trade:
             if bias != "NEUTRAL":
                 print(f"   🚀 [Executing] Attempting {bias} swap...")
@@ -130,6 +173,7 @@ class PredictiveAgent:
                 if success:
                     self.current_position = bias
                     self.last_trade_confidence = conf
+                    self.last_trade_time = time.time()
                     # NEW: Log to DB so it shows in 'Decision Log'
                     trade_size = 0  # Default fallback
                     if bias == "LONG":
@@ -150,22 +194,8 @@ class PredictiveAgent:
                     trade_id = None
                     if hasattr(self.trading, 'last_trade_id'):
                         trade_id = getattr(self.trading, 'last_trade_id', None)
-                    self.state_db.record_trade_decision(
-                        context={
-                            "action": decision.get('action', 'N/A'),
-                            "ticker": decision.get('ticker', 'N/A'),
-                            "signal": decision.get('confidence', 'N/A'),
-                            "reason": decision.get('reasoning', "Strategy execution.")
-                        },
-                        trade_id=trade_id
-                    )
-                    print(f"   ✅ [Decision Log] Trade recorded successfully.")
-                    print(f"   ✅ [Position Updated] Agent is now {bias}")
-                else:
-                    print(f"   ❌ [Position Error] Trade failed. Position remains {self.current_position}")
             else:
                 # NEW: Smart Exit logic scales out based on AI confidence
-                print(f"   🛑 [Exit] Trend weakened. Scaling out of {self.current_position} (Conviction: {conf:.2f}).")
                 # Pass the actual AI 'conf' instead of a hardcoded 0.0
                 success = await self.execute_move("NEUTRAL", conf)
                 if success:
@@ -173,35 +203,54 @@ class PredictiveAgent:
                     if conf > 0.80:
                         self.current_position = "NEUTRAL"
                     self.last_trade_confidence = conf
-                    print(f"   ✅ [Position Updated] Agent scaled out. Current stance: {self.current_position}")
-                else:
-                    print(f"   ❌ [Exit Error] Failed to scale out position.")
-        else:
-            print(f"   ⏳ [Hold] Maintaining {self.current_position} position.")
+                    self.last_trade_time = time.time()
+
+    def _get_token_decimals(self, token_address):
+        if token_address in self._token_decimals_cache:
+            return self._token_decimals_cache[token_address]
+        try:
+            w3 = self.wallet.w3
+            checksum_address = Web3.to_checksum_address(token_address)
+            erc20_abi = [
+                {"constant":True,"inputs":[],"name":"decimals","outputs":[{"name":"","type":"uint8"}],"type":"function"}
+            ]
+            erc20 = w3.eth.contract(address=checksum_address, abi=erc20_abi)
+            decimals = int(erc20.functions.decimals().call())
+        except Exception:
+            decimals = 18
+        self._token_decimals_cache[token_address] = decimals
+        return decimals
+
+    def _format_amount(self, amount):
+        if abs(amount - round(amount)) < 1e-9:
+            return str(int(round(amount)))
+        return f"{amount:.6f}".rstrip("0").rstrip(".")
 
     async def execute_move(self, action, confidence):
         wctc_addr = os.getenv("WCTC_CONTRACT")
         usdc_addr = os.getenv("USDC_CONTRACT") or os.getenv("USDC_ADDRESS")
 
         if not wctc_addr or not usdc_addr:
-            print(f"   ❌ [DEBUG] Env Error: WCTC={wctc_addr}, USDC={usdc_addr}")
             return False
 
-        # FIX DIRECTION: LONG = Sell WCTC for USDC | SHORT = Sell USDC for WCTC
+        # Direction: LONG = Buy WCTC using USDC | SHORT = Sell WCTC to USDC
         if action == "LONG":
-            token_in, token_out, addr_in = "WCTC", "USDC", wctc_addr
-        elif action == "SHORT":
             token_in, token_out, addr_in = "USDC", "WCTC", usdc_addr
+        elif action == "SHORT":
+            token_in, token_out, addr_in = "WCTC", "USDC", wctc_addr
         elif action == "NEUTRAL":
             token_in, token_out, addr_in = "WCTC", "USDC", wctc_addr
         else:
-            print(f"   ❌ [Trade Error] Unknown action: {action}")
             return False
 
-        bal = float(await self.wallet.get_token_balance(addr_in))
-        print(f"   🔍 [DEBUG] Balance of {token_in}: {bal}")
+        raw_balance = float(await self.wallet.get_token_balance(addr_in))
+        decimals = self._get_token_decimals(addr_in)
+        bal = raw_balance / (10 ** decimals)
         if bal <= 0:
-            print(f"   ❌ [Trade Error] No {token_in} balance to go {action}")
+            return False
+        # Skip dust-size balances so no 0-amount swaps are emitted
+        MIN_EXECUTABLE = 0.000001
+        if bal < MIN_EXECUTABLE:
             return False
 
         # 2. IMPLEMENT MINIMUM FLOOR
@@ -212,24 +261,42 @@ class PredictiveAgent:
         MIN_TRADE = 5.0
         amount_in = max(raw_amount, min(bal, MIN_TRADE))
 
-        print(f"   🚀 [Executing] {action} swap: {amount_in:.4f} {token_in} (Floor applied)")
-
         result = await self.trading.execute_swap(token_in, token_out, amount_in, max_slippage=self.max_slippage)
         if result:
             self.current_position = action
+            direction = f"{token_in.lower()} -> {token_out.lower()}"
+            amount_str = self._format_amount(amount_in)
+            human_amount = f"{amount_str} {token_in.lower()}"
+            is_new_tx = result != self._last_logged_swap_tx
+            if is_new_tx:
+                print(f"   💱 [SWAP TX] {result} | {human_amount} → {token_out.lower()}")
+
+            # Log swap to transaction logger
+            if is_new_tx:
+                logger = get_logger()
+                logger.log_swap(
+                    tx_hash=result,
+                    token_in=token_in,
+                    token_out=token_out,
+                    amount_in=amount_in,
+                    amount_out=0,  # Would need to calculate from swap result
+                    price_impact=0,
+                    status="confirmed"
+                )
+                self._last_logged_swap_tx = result
             # Log structured JSON for the frontend
             if hasattr(self, "db"):
                 self.db.record_trade_decision({
-                    "action": action,
-                    "amount": f"{amount_in:.2f} {token_in}"
+                    "action": direction,
+                    "amount": human_amount
                 })
             elif hasattr(self, "state_db"):
                 self.state_db.record_trade_decision({
-                    "action": action,
-                    "amount": f"{amount_in:.2f} {token_in}",
+                    "action": direction,
+                    "amount": human_amount,
                     "ticker": f"{token_in}/{token_out}"
                 })
+            timestamp = datetime.now().strftime("%d/%m/%Y, %H:%M:%S")
+            print(f"{token_in.lower()} -> {token_out.lower()} {amount_str} {timestamp}")
             return True
-        else:
-            print(f"   ❌ [DEBUG] Blockchain Execution Failed. Check Gas (CTC) or Router Allowance.")
-            return False
+        return False

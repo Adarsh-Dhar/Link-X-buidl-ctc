@@ -39,7 +39,6 @@ class IntelligentAgent:
             load_dotenv(env_default)
         print("🤖 [Main] Initializing Intelligent Agent...")
         # 1. Wallet
-        print("DEBUG WALLET_PRIVATE_KEY:", os.getenv("WALLET_PRIVATE_KEY"))
         private_key = os.getenv("WALLET_PRIVATE_KEY")
         rpc_url = os.getenv("RPC_URL", os.getenv("RPC_URL", "https://rpc.cc3-testnet.creditcoin.network"))
         self.wallet = WalletManager(private_key, rpc_url)

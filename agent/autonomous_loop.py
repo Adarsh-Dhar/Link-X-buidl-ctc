@@ -1,5 +1,7 @@
+import os
 import time
 import threading
+import fcntl
 
 from dotenv import load_dotenv
 from pathlib import Path
@@ -12,12 +14,36 @@ from agent.wallet_manager import get_daily_spend, can_spend
 import asyncio
 from agent.predictive_agent import PredictiveAgent
 
-def run_autonomous_loop(agent, interval_sec=10):
+_LOOP_LOCK_FD = None
+
+
+def _acquire_single_loop_lock():
+    """Ensure only one autonomous loop runs across all local processes."""
+    global _LOOP_LOCK_FD
+    lock_path = "/tmp/linkx_agent_autonomous_loop.lock"
+    fd = open(lock_path, "w")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fd.write(str(os.getpid()))
+        fd.flush()
+        _LOOP_LOCK_FD = fd
+        return True
+    except BlockingIOError:
+        fd.close()
+        return False
+
+def run_autonomous_loop(agent, interval_sec=None):
 
     """
     Background thread that runs the predictive cycle with persistent PredictiveAgent instance.
     """
-    print(f"[AlphaLoop] Starting background loop (Interval: {interval_sec}s)")
+    if interval_sec is None:
+        interval_sec = int(os.getenv("AGENT_LOOP_INTERVAL_SEC", "60"))
+
+    if not _acquire_single_loop_lock():
+        print("   ⚠️ [AutonomousLoop] Another agent loop is already running. Skipping duplicate loop start.")
+        return
+
     # Wait for startup
     time.sleep(5)
 
@@ -51,17 +77,14 @@ def run_autonomous_loop(agent, interval_sec=10):
         try:
             # Check if trader is initialized
             if not hasattr(agent, 'trader') or agent.trader is None:
-                print("[AlphaLoop] ⚠️ Agent trader not ready yet. Retrying...")
                 time.sleep(5)
                 continue
 
-            print(f"[AlphaLoop] Running predictive agent cycle...")
             loop.run_until_complete(predictive_instance.run_cycle())
-            print(f"[AlphaLoop] Cycle complete. Sleeping...")
 
         except Exception as e:
-            print(f"[AlphaLoop] ❌ Error in cycle: {e}")
             import traceback
+            print(f"   ❌ [AutonomousLoop Error] {e}")
             traceback.print_exc()
 
         time.sleep(interval_sec)

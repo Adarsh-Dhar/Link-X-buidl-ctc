@@ -7,6 +7,10 @@ cd "$SCRIPT_DIR"
 export AGENT_MODE="BALANCED"     # Options: ACCURATE, ECONOMY, BALANCED
 export AGENT_MIN_ACCURACY=10   # Equivalent to minScore/threshold
 export AGENT_MAX_COST=0.4     # Max USDC to spend per cycle
+export AGENT_LOOP_INTERVAL_SEC=10   # Continuous cycles
+export AI_CALL_GAP_SEC=0            # Disable model call gap pacing
+export CONTINUOUS_TRADING=true      # Keep trading while directional bias persists
+export MIN_TRADE_INTERVAL_SEC=10    # Min seconds between consecutive same-direction swaps
 
 echo "🚀 STARTING ALPHA CONSUMER (EXPERT MODE)"
 echo "------------------------------------------------"
@@ -61,7 +65,11 @@ ensure_agent_python() {
 # 1. Cleanup
 echo "🧹 Cleaning up..."
 rm -f agent/override_state.json
-pkill -f "python3.*agent"
+pkill -f "python3.*agent" 2>/dev/null || true
+pkill -f "[Pp]ython.*agent.main" 2>/dev/null || true
+pkill -f "agent.main" 2>/dev/null || true
+pkill -f "[Uu]vicorn.*agent.api:app" 2>/dev/null || true
+rm -f /tmp/linkx_agent_autonomous_loop.lock 2>/dev/null || true
 pkill -f "node.*server"
 pkill -f "node.*provider.js"
 pkill -f "node.*registry.js"
@@ -115,10 +123,11 @@ ensure_agent_python || true
 if ! lsof -i:8080 | grep LISTEN > /dev/null 2>&1; then
         export DATABASE_URL="file:$DB_PATH"
         export PYTHONUNBUFFERED=1
+        export DISABLE_API_AUTONOMOUS_LOOP=1
         cd "$SCRIPT_DIR"
         # Try to start Backend API (skip only if no usable python env)
         if [ -n "$AGENT_PY" ] && "$AGENT_PY" -c "import uvicorn" 2>/dev/null; then
-            "$AGENT_PY" -m uvicorn agent.api:app --host 0.0.0.0 --port 8080 --reload > "$BACKEND_API_LOG" 2>&1 &
+            "$AGENT_PY" -m uvicorn agent.api:app --host 0.0.0.0 --port 8080 > "$BACKEND_API_LOG" 2>&1 &
             AGENT_API_PID=$!
             echo "   ✅ Backend API started (PID: $AGENT_API_PID)"
             sleep 3
@@ -193,8 +202,8 @@ start_agent_focus_stream() {
     local file="$1"
     touch "$file"
     (
-        tail -n 30 -F "$file" 2>/dev/null | awk '
-            /\[Procurement\]|Paid research fees|\[Executing\]|\[TradingEngine\]|Swap confirmation|Swap Confirmed|\bTx:\b|\bTX:\b|Hash: 0x|0x[0-9a-fA-F]{64}/ {
+        tail -n 0 -F "$file" 2>/dev/null | awk '
+            /\[Scout\]|\[Procurement\]|Paid research fees|\[Strategist\]|\[Position Change\]|\[Scale In\]|\[Hold\]|\[Executing\]|\[TradingEngine\]|\[x402\]|\[x402 Feed\]|\[x402 TX\]|\[x402 Tx Hash\]|\[SWAP TX\]|Swap confirmation|Swap Confirmed|\bTx:\b|\bTX:\b|Hash: 0x|0x[0-9a-fA-F]{64}|429 Too Many Requests|Scout Error|Strategist Error|Traceback|Exception|Error|Failed|failed|revert|reverted|IndentationError/ {
                 print "[AGENT] " $0;
                 fflush();
             }
@@ -203,7 +212,23 @@ start_agent_focus_stream() {
     LOG_TAIL_PIDS+=("$!")
 }
 
+# Stream only transaction-related lines (x402 + swaps + hashes)
+start_tx_stream() {
+    local file="$1"
+    touch "$file"
+    (
+        tail -n 0 -F "$file" 2>/dev/null | awk '
+            /\[x402 TX\]|\[x402 Tx Hash\]|\[SWAP TX\]|Waiting for Swap confirmation|Swap Confirmed|\bTx:\s*0x|\bTX:\s*0x|Hash: 0x|Sent .* USDC .* Tx: 0x|0x[0-9a-fA-F]{64}/ {
+                print "[TX] " $0;
+                fflush();
+            }
+        '
+    ) &
+    LOG_TAIL_PIDS+=("$!")
+}
+
 start_agent_focus_stream "$AGENT_LOG"
+start_tx_stream "$AGENT_LOG"
 
 echo ""
 echo "🟢 ALPHA CONSUMER FULLY OPERATIONAL"
@@ -218,6 +243,8 @@ echo ""
 echo "📊 View Logs:"
 echo "   ✅ Streaming only AGENT execution logs in this terminal:"
 echo "      [AGENT] Procurement + execution + transaction hashes"
+echo "   ✅ Streaming TX-only logs in this terminal:"
+echo "      [TX] x402 payments + swap hashes"
 echo "   (Raw files remain available in /tmp/*.log)"
 echo ""
 echo "🛑 To stop: Press Ctrl+C"

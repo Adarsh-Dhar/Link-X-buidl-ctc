@@ -41,11 +41,17 @@ load_dotenv()
 
 class AlphaStrategist:
     def __init__(self, api_key=None):
-        self.groq_api_key = api_key or os.getenv("GROQ_API_KEY")
-        if not self.groq_api_key:
-            raise ValueError("❌ GROQ_API_KEY not found in environment.")
-        self.groq_url = "https://api.groq.com/openai/v1/chat/completions"
-        self.model_name = "llama-3.3-70b-versatile"
+        self.github_models_api_key = api_key or os.getenv("GITHUB_MODELS_API_KEY")
+        self.disable_remote_ai = False
+        self._auth_error_reported = False
+        if not self.github_models_api_key:
+            print("⚠️ [Strategist] GITHUB_MODELS_API_KEY missing. Using local fallback strategist.")
+            self.disable_remote_ai = True
+        endpoint = (os.getenv("GITHUB_MODELS_ENDPOINT") or "https://models.inference.ai.azure.com").rstrip("/")
+        self.github_models_url = f"{endpoint}/chat/completions"
+        self.model_name = "gpt-4o-mini"
+        self.min_call_gap_sec = int(os.getenv("AI_CALL_GAP_SEC", "60"))
+        self._last_model_call_ts = 0.0
         self.system_prompt = (
             "You are a world-class trading strategist. "
             "Analyze the provided market data and recommend the optimal trading action. "
@@ -59,7 +65,48 @@ class AlphaStrategist:
             "RULES: 4. PATIENCE: If you are currently in a position (LONG/SHORT), do not suggest a reversal (FLIP) unless the technical change is greater than 10.0 points. Small fluctuations should be handled as NEUTRAL or HOLD to save on slippage costs."
         )
 
+    def _pick_default_node(self, node_catalog):
+        if not node_catalog:
+            return []
+        # Prefer sentiment/macro style nodes first
+        preferred = [
+            n for n in node_catalog
+            if "sentiment" in str(n.get("title", "")).lower()
+            or "macro" in str(n.get("title", "")).lower()
+        ]
+        chosen = preferred[0] if preferred else node_catalog[0]
+        return [chosen.get("title")]
+
+    def _local_assess_data_needs(self, market_snapshot, node_catalog, reason="local fallback"):
+        try:
+            price_change = float(market_snapshot.get("price_change", 0.0) or 0.0)
+        except Exception:
+            price_change = 0.0
+
+        # Conservative local procurement rule
+        if abs(price_change) >= 1.0 and node_catalog:
+            return {
+                "nodes_to_buy": self._pick_default_node(node_catalog),
+                "reasoning": f"{reason}: |price_change| >= 1.0"
+            }
+        return {"nodes_to_buy": [], "reasoning": f"{reason}: no procurement needed"}
+
+    def _local_strategy(self, market_data, reason="local fallback"):
+        try:
+            price_change = float(market_data.get("price_change", 0.0) or 0.0)
+        except Exception:
+            price_change = 0.0
+
+        if price_change > 1.0:
+            return {"execution_bias": "LONG", "risk_confidence": min(0.8, max(0.25, abs(price_change) / 20.0)), "reasoning": reason}
+        if price_change < -1.0:
+            return {"execution_bias": "SHORT", "risk_confidence": min(0.8, max(0.25, abs(price_change) / 20.0)), "reasoning": reason}
+        return {"execution_bias": "NEUTRAL", "risk_confidence": 0.0, "reasoning": reason}
+
     async def assess_data_needs(self, market_snapshot, node_catalog):
+        if self.disable_remote_ai:
+            return self._local_assess_data_needs(market_snapshot, node_catalog)
+
         # Pre-process: Calculate 'Seconds Since Last Buy' for the AI
         from datetime import datetime
         import json
@@ -92,9 +139,23 @@ class AlphaStrategist:
             return json.loads(response)
         except Exception as e:
             print(f"   ⚠️ Scout Error: {e}")
-            return {"nodes_to_buy": []}
+            if "401" in str(e) or "Unauthorized" in str(e):
+                self.disable_remote_ai = True
+                if not self._auth_error_reported:
+                    print("   ⚠️ [Strategist] AI auth failed (401). Switched to local fallback strategist.")
+                    self._auth_error_reported = True
+                return self._local_assess_data_needs(market_snapshot, node_catalog, reason="401 fallback")
+            # Fallback: if rate-limited, buy one stale node to keep intelligence flow alive
+            if "429" in str(e) and node_catalog:
+                stale_nodes = [n for n in node_catalog if int(n.get('seconds_since_last_buy', 999999)) >= 300]
+                if stale_nodes:
+                    return {"nodes_to_buy": [stale_nodes[0].get("title")], "reasoning": "429 fallback purchase."}
+            return self._local_assess_data_needs(market_snapshot, node_catalog, reason="error fallback")
 
     async def get_strategy(self, market_data, memory):
+        if self.disable_remote_ai:
+            return self._local_strategy(market_data)
+
         import re  # only re is needed here, json is already imported at top
         user_message = f"MARKET SNAPSHOT: {json.dumps(market_data, indent=2)}"
         try:
@@ -133,19 +194,38 @@ class AlphaStrategist:
                 return {"execution_bias": "NEUTRAL", "risk_confidence": 0.0, "reasoning": response.strip() + " (No valid confidence found, defaulting to NEUTRAL)"}
         except Exception as e:
             print(f"   ⚠️ Strategist Error: {e}")
+            if "401" in str(e) or "Unauthorized" in str(e):
+                self.disable_remote_ai = True
+                if not self._auth_error_reported:
+                    print("   ⚠️ [Strategist] AI auth failed (401). Switched to local fallback strategist.")
+                    self._auth_error_reported = True
+                return self._local_strategy(market_data, reason="401 fallback")
             try:
                 print(f"   ⚠️ Raw strategist response: {response}")
             except Exception:
                 pass
-            return {"execution_bias": "NEUTRAL", "risk_confidence": 0.0, "reasoning": "Fallback due to error."}
+            return self._local_strategy(market_data, reason="error fallback")
 
     async def _generate_content(self, content, system_override=None):
+        import asyncio
+
+        if self.disable_remote_ai:
+            raise RuntimeError("Remote AI disabled")
+
+        # Global pacing for this strategist instance to avoid 429s
+        now = time.time()
+        elapsed = now - self._last_model_call_ts
+        if elapsed < self.min_call_gap_sec:
+            wait_s = self.min_call_gap_sec - elapsed
+            print(f"   ⏳ [AI RateLimit] Waiting {wait_s:.1f}s before next model call...")
+            await asyncio.sleep(wait_s)
+
         messages = [
             {"role": "system", "content": system_override or "You are a helpful assistant."},
             {"role": "user", "content": content}
         ]
         headers = {
-            "Authorization": f"Bearer {self.groq_api_key}",
+            "Authorization": f"Bearer {self.github_models_api_key}",
             "Content-Type": "application/json"
         }
         payload = {
@@ -153,11 +233,27 @@ class AlphaStrategist:
             "messages": messages,
             "temperature": 0.2
         }
+        text = ""
         async with httpx.AsyncClient() as client:
-            response = await client.post(self.groq_url, headers=headers, json=payload, timeout=60)
-            response.raise_for_status()
-            data = response.json()
-            text = data["choices"][0]["message"]["content"]
+            last_error = None
+            for attempt in range(3):
+                try:
+                    self._last_model_call_ts = time.time()
+                    response = await client.post(self.github_models_url, headers=headers, json=payload, timeout=60)
+                    response.raise_for_status()
+                    data = response.json()
+                    text = data["choices"][0]["message"]["content"]
+                    break
+                except Exception as e:
+                    last_error = e
+                    if "429" in str(e):
+                        # Fail fast on rate-limit; caller fallback will keep pipeline moving.
+                        print("   ⚠️ [AI RateLimit] 429 received. Using local fallback path.")
+                        raise last_error
+                    if attempt < 2:
+                        await asyncio.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise last_error
         # Robustly extract JSON even if there is markdown or leading text
         import re
         json_match = re.search(r'\{.*\}', text, re.DOTALL)

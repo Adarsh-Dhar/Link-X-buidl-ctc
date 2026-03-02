@@ -56,10 +56,12 @@ async def lifespan(app: FastAPI):
     print("\n⚡ [API] Booting...")
     try:
         agent_instance = IntelligentAgent()
-        # Start Loop
-        t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 10), daemon=True)
-        t.start()
-        print("✅ [API] Autonomous Loop Started.")
+        if os.getenv("DISABLE_API_AUTONOMOUS_LOOP", "1").lower() in ("1", "true", "yes"):
+            print("ℹ️ [API] Autonomous loop disabled in API process (managed by standalone agent.main).")
+        else:
+            t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 60), daemon=True)
+            t.start()
+            print("✅ [API] Autonomous Loop Started.")
     except Exception as e:
         print(f"❌ [API] Error: {e}")
     yield
@@ -238,10 +240,12 @@ async def lifespan(app: FastAPI):
     print("\n⚡ [API] Booting...")
     try:
         agent_instance = IntelligentAgent()
-        # Start Loop
-        t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 10), daemon=True)
-        t.start()
-        print("✅ [API] Autonomous Loop Started.")
+        if os.getenv("DISABLE_API_AUTONOMOUS_LOOP", "1").lower() in ("1", "true", "yes"):
+            print("ℹ️ [API] Autonomous loop disabled in API process (managed by standalone agent.main).")
+        else:
+            t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 60), daemon=True)
+            t.start()
+            print("✅ [API] Autonomous Loop Started.")
     except Exception as e:
         print(f"❌ [API] Error: {e}")
     yield
@@ -278,10 +282,12 @@ async def lifespan(app: FastAPI):
     print("\n⚡ [API] Booting...")
     try:
         agent_instance = IntelligentAgent()
-        # Start Loop
-        t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 10), daemon=True)
-        t.start()
-        print("✅ [API] Autonomous Loop Started.")
+        if os.getenv("DISABLE_API_AUTONOMOUS_LOOP", "1").lower() in ("1", "true", "yes"):
+            print("ℹ️ [API] Autonomous loop disabled in API process (managed by standalone agent.main).")
+        else:
+            t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 60), daemon=True)
+            t.start()
+            print("✅ [API] Autonomous Loop Started.")
     except Exception as e:
         print(f"❌ [API] Error: {e}")
     yield

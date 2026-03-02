@@ -11,16 +11,34 @@ export async function GET() {
       dataLog: true
     }
   });
-  return NextResponse.json({
-    decisionLog: logs.map(l => ({
-      decidedAt: l.decidedAt,
-      action: l.trade?.strategy || 'N/A',
-      token: l.trade?.tokenOut || 'N/A',
-      signal: l.dataLog?.normalized ?? l.dataLog?.data,
-      reason: l.trade?.reasoning || '',
-      context: l.context || ''
-    }))
-  });
+  const decisionLog = logs
+    .map((l) => {
+      let parsed: any = null;
+      try {
+        parsed = l.context ? JSON.parse(l.context) : null;
+      } catch {
+        parsed = null;
+      }
+
+      const action = typeof parsed?.action === 'string' ? parsed.action.trim() : '';
+      const amount = typeof parsed?.amount === 'string' ? parsed.amount.trim() : '';
+      const isSwapAction = action.includes('->');
+      const hasPercent = amount.includes('%');
+
+      if (!isSwapAction || !amount || hasPercent) {
+        return null;
+      }
+
+      return {
+        decidedAt: l.decidedAt,
+        action,
+        amount,
+        context: l.context || ''
+      };
+    })
+    .filter(Boolean);
+
+  return NextResponse.json({ decisionLog });
 }
 
 export async function POST(request: Request) {
