@@ -8,11 +8,21 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import requests
+
 class TransactionLogger:
     def __init__(self):
         self.log_dir = Path(__file__).parent
         self.tx_log_file = self.log_dir / "transaction_log.json"
+        self.tx_ingest_url = os.getenv("TX_INGEST_URL", "http://localhost:3600/api/transactions/ingest")
         self.ensure_log_file()
+
+    def _push_to_frontend(self, payload):
+        """Best-effort push to frontend transaction ingest API (idempotent by txHash)."""
+        try:
+            requests.post(self.tx_ingest_url, json=payload, timeout=2)
+        except Exception as e:
+            print(f"   ⚠️  [TX LOG] Failed to push tx to frontend API: {e}")
     
     def ensure_log_file(self):
         """Create transaction log file if it doesn't exist"""
@@ -25,10 +35,12 @@ class TransactionLogger:
         try:
             with open(self.tx_log_file, 'r') as f:
                 data = json.load(f)
+
+            normalized_tx_hash = str(tx_hash).strip().lower()
             
             payment = {
                 "timestamp": datetime.now().isoformat(),
-                "tx_hash": tx_hash,
+                "tx_hash": normalized_tx_hash,
                 "amount_usdc": float(amount),
                 "recipient_wallet": recipient,
                 "node_id": node_id,
@@ -44,9 +56,26 @@ class TransactionLogger:
             
             # Print summary
             print(f"   📊 [TX LOG] x402 Payment recorded:")
-            print(f"      TX: {tx_hash}")
+            print(f"      TX: {normalized_tx_hash}")
             print(f"      Amount: {amount} USDC → {recipient}")
             print(f"      Node: {node_name} ({data_type})")
+
+            self._push_to_frontend({
+                "txHash": normalized_tx_hash,
+                "txType": "X402_PAYMENT",
+                "status": "CONFIRMED",
+                "tokenIn": "USDC",
+                "amountIn": float(amount),
+                "toAddress": recipient,
+                "nodeId": node_id,
+                "nodeName": node_name,
+                "dataType": data_type,
+                "timestamp": payment["timestamp"],
+                "metadata": {
+                    "source": "agent.transaction_logger",
+                    "kind": "x402_payment"
+                }
+            })
             
         except Exception as e:
             print(f"   ⚠️  [TX LOG] Failed to log x402 payment: {e}")
@@ -56,16 +85,19 @@ class TransactionLogger:
         try:
             with open(self.tx_log_file, 'r') as f:
                 data = json.load(f)
+
+            normalized_tx_hash = str(tx_hash).strip().lower()
+            normalized_status = str(status).upper() if status else "PENDING"
             
             swap = {
                 "timestamp": datetime.now().isoformat(),
-                "tx_hash": tx_hash,
+                "tx_hash": normalized_tx_hash,
                 "token_in": token_in,
                 "token_out": token_out,
                 "amount_in": float(amount_in),
                 "amount_out": float(amount_out),
                 "price_impact": float(price_impact) if price_impact else None,
-                "status": status
+                "status": normalized_status
             }
             
             data["swaps"].append(swap)
@@ -76,9 +108,25 @@ class TransactionLogger:
             # Print summary
             direction = f"{token_in} → {token_out}"
             print(f"   📊 [TX LOG] Swap recorded:")
-            print(f"      TX: {tx_hash}")
+            print(f"      TX: {normalized_tx_hash}")
             print(f"      Direction: {direction}")
             print(f"      Amount: {amount_in} {token_in}")
+
+            self._push_to_frontend({
+                "txHash": normalized_tx_hash,
+                "txType": "SWAP",
+                "status": normalized_status,
+                "tokenIn": token_in,
+                "tokenOut": token_out,
+                "amountIn": float(amount_in),
+                "amountOut": float(amount_out),
+                "priceImpact": float(price_impact) if price_impact else None,
+                "timestamp": swap["timestamp"],
+                "metadata": {
+                    "source": "agent.transaction_logger",
+                    "kind": "swap"
+                }
+            })
             
         except Exception as e:
             print(f"   ⚠️  [TX LOG] Failed to log swap: {e}")

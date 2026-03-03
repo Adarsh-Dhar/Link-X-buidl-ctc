@@ -260,3 +260,50 @@ model AgentActivity {
 
   timestamp DateTime @default(now())
 }
+
+// --------------------------------------------------------
+// 9. TRANSACTIONS (x402 payments + swap lifecycle ledger)
+// --------------------------------------------------------
+model Transaction {
+  id String @id @default(uuid())
+
+  // Canonical on-chain transaction identity
+  txHash String @unique
+
+  // X402_PAYMENT | SWAP
+  txType String
+
+  // PENDING | CONFIRMED | FAILED
+  status String @default("PENDING")
+
+  // Core transfer/swap attributes
+  tokenIn     String?
+  tokenOut    String?
+  amountIn    Float?
+  amountOut   Float?
+  amountUsd   Float?
+  priceImpact Float?
+
+  // Optional chain metadata
+  chainId     Int?
+  network     String?
+  blockNumber Int?
+  fromAddress String?
+  toAddress   String?
+
+  // Optional x402/provider metadata
+  nodeId   String?
+  nodeName String?
+  dataType String?
+
+  // Raw metadata (JSON string)
+  metadata String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  confirmedAt DateTime?
+
+  @@index([txType, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
+}

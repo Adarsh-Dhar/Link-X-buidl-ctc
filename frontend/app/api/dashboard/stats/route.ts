@@ -54,6 +54,7 @@ async function getWalletBalances() {
 
 export async function GET(req: Request) {
   try {
+    const db = prisma as any;
     // Extract wallet address from query params (if provided)
     const { searchParams } = new URL(req.url);
     const walletAddress = searchParams.get('walletAddress');
@@ -79,18 +80,35 @@ export async function GET(req: Request) {
       },
     });
 
-    // 3. Count Today's Node Purchases (Daily Transaction Count)
+    // 3. Count today's x402 purchases / swaps from transaction ledger
     const startOfToday = new Date();
     startOfToday.setUTCHours(0, 0, 0, 0);
-    
-    const alphaCount = await prisma.agentActivity.count({
-      where: {
-        type: 'node_purchase',
-        timestamp: {
-          gte: startOfToday,
+
+    const [alphaCount, swapTxToday, txToday] = await Promise.all([
+      db.transaction.count({
+        where: {
+          txType: 'X402_PAYMENT',
+          createdAt: {
+            gte: startOfToday,
+          },
         },
-      },
-    });
+      }),
+      db.transaction.count({
+        where: {
+          txType: 'SWAP',
+          createdAt: {
+            gte: startOfToday,
+          },
+        },
+      }),
+      db.transaction.count({
+        where: {
+          createdAt: {
+            gte: startOfToday,
+          },
+        },
+      }),
+    ]);
 
     // 4. Calculate Win Rate
     const totalTrades = tradeStats._count._all;
@@ -133,6 +151,8 @@ export async function GET(req: Request) {
       usdcBalance,
       walletBalanceUsd: currentBalanceUsd,
       alphaPurchased: alphaCount,
+      swapTxToday,
+      txToday,
       totalPnL: totalPnL,
       profitPercent: profitPercent,
       winRate: winRate,
