@@ -59,6 +59,96 @@
       "node_name": "Alternative Intelligence & Sentiment",
       "data_type": "Sentiment",
       "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:27:41.081060",
+      "tx_hash": "0xeb9c6543d9424b1d67a8481dd184f080864a5af5b198de3233cc9aa255aabaae",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "ca12ad7d-626c-45f4-9d3e-6bf70a06df44",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:33:36.740385",
+      "tx_hash": "0xdb0f7a98f3bfa1190119bb498ebb2c62322d9a469b520fc529ef23975aa3e9c8",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "5b3841d8-436e-4013-8d7a-de1c7cc08b68",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:44:08.899001",
+      "tx_hash": "0x116e39a3e826278b22b76af1485c712a79bfe686199dc24fc8df76353a8725ea",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "556e315c-abab-4a36-b9ab-6fb1e6137bec",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:49:55.890622",
+      "tx_hash": "0x4ddec9a3ba03f0768ae9b4c3f0ed328520758c66552649cb4f89692ed2fd3440",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "12533c5b-6fe7-4e75-ae8f-3f323d25674b",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:51:53.062352",
+      "tx_hash": "0x0d1b815b6bdfe44229dc9834c05c4c684060286db78dc4d29dbbf234a275ca08",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "cc5d66fc-5dab-4c9a-b15b-5e6a068566ee",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:56:09.491021",
+      "tx_hash": "0x414268014ceb3232edb2a7bec2445990e5764c5276a53939bcfcfba7a8dfa1a2",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "1bb23b47-8a20-44a4-992e-25b938d48ea5",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T19:03:40.790071",
+      "tx_hash": "0x2836b08a0f819826db4d2213f1b69d59f2d6a58d341dd38f146d85978e37ca82",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "81bb3175-d396-4a3f-bb9a-8a3d8b97440e",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T21:00:24.395612",
+      "tx_hash": "0x3916f8aea59d9fd6c86ee0b4666290dfc9845d59895851f434b32ee63dbf3c38",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "7a804e34-c499-4659-ba34-8966461f17a8",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T21:06:53.074799",
+      "tx_hash": "0x0fe6e84cee1066fffdec5858fbed10d308f5c9f7750e1a5f90f5a2e7861f8105",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "d66cb85e-246f-4553-a554-2a4a0c8011bf",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
     }
   ],
   "swaps": [
@@ -468,6 +558,56 @@
       "token_in": "USDC",
       "token_out": "WCTC",
       "amount_in": 0.004983602086,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T18:56:41.172299",
+      "tx_hash": "0x763fcff6943ac53befb3409902eebb2146044003f12908f01dbf41e29822eb57",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 833.385971187,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T19:03:55.747361",
+      "tx_hash": "0xaccd5841ff8d17d21db3b3fce1b0e3ad940689508cb483ba75d4e559daf524e3",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 880.913654478,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T21:00:56.219855",
+      "tx_hash": "0xa2e9de2db20e808d89071be8ab84b52c2b65a89e4c6966e9a08600ef4edee3f1",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 1355.0677779672,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T21:07:11.082387",
+      "tx_hash": "0x6afb5809151fb3151b9ce52216cac6d9394437865221d73e809ecea8e7427fef",
+      "token_in": "WCTC",
+      "token_out": "USDC",
+      "amount_in": 4989.040054708571,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-03T21:07:41.039571",
+      "tx_hash": "0xd0aa70ded16d3bff2f19ee1a1bf4606fff4b39a010da69cf5605ac857cb07a40",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 12049.2185332761,
       "amount_out": 0.0,
       "price_impact": null,
       "status": "confirmed"

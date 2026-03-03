@@ -1,5 +1,56 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { ethers } from "ethers";
+
+// ERC20 ABI for balanceOf
+const ERC20_ABI = [
+  "function balanceOf(address owner) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+];
+
+async function getWalletBalances() {
+  try {
+    const rpcUrl = process.env.RPC_URL || "https://rpc.cc3-testnet.creditcoin.network";
+    const walletPrivateKey = process.env.WALLET_PRIVATE_KEY;
+    const wctcContractAddress = process.env.WCTC_CONTRACT;
+    const usdcContractAddress = process.env.USDC_CONTRACT;
+
+    if (!walletPrivateKey || !wctcContractAddress || !usdcContractAddress) {
+      console.warn("Missing blockchain config, falling back to DB snapshot");
+      return null;
+    }
+
+    // Create provider and signer
+    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const signer = new ethers.Wallet(walletPrivateKey, provider);
+    const walletAddress = signer.address;
+
+    // Create contract instances
+    const wctcContract = new ethers.Contract(wctcContractAddress, ERC20_ABI, provider);
+    const usdcContract = new ethers.Contract(usdcContractAddress, ERC20_ABI, provider);
+
+    // Fetch balances and decimals in parallel
+    const [wctcBalanceRaw, usdcBalanceRaw, wctcDecimals, usdcDecimals] = await Promise.all([
+      wctcContract.balanceOf(walletAddress),
+      usdcContract.balanceOf(walletAddress),
+      wctcContract.decimals(),
+      usdcContract.decimals(),
+    ]);
+
+    // Convert from wei/base units to human-readable
+    const wctcBalance = parseFloat(ethers.formatUnits(wctcBalanceRaw, wctcDecimals));
+    const usdcBalance = parseFloat(ethers.formatUnits(usdcBalanceRaw, usdcDecimals));
+
+    return {
+      wctcBalance,
+      usdcBalance,
+      walletAddress,
+    };
+  } catch (error) {
+    console.error("Error fetching blockchain balances:", error);
+    return null;
+  }
+}
 
 export async function GET(req: Request) {
   try {
@@ -45,16 +96,30 @@ export async function GET(req: Request) {
     const totalTrades = tradeStats._count._all;
     const winRate = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
 
-    // 5. Get Latest Portfolio Snapshot for "Wallet Balance"
-    const latestSnapshot = await prisma.portfolioSnapshot.findFirst({
-      orderBy: { timestamp: "desc" },
-    });
+    // 5. Try to get real balances from blockchain first, fall back to DB snapshot
+    let wctcBalance = 0;
+    let usdcBalance = 0;
+    let currentBalanceUsd = 0;
+
+    const blockchainBalances = await getWalletBalances();
+    if (blockchainBalances) {
+      wctcBalance = blockchainBalances.wctcBalance;
+      usdcBalance = blockchainBalances.usdcBalance;
+      // Estimate USD value (simple: USDC is $1, WCTC needs market price)
+      // For now, just use USDC as the primary USD value
+      currentBalanceUsd = usdcBalance;
+    } else {
+      // Fallback to DB snapshot if blockchain fetch fails
+      const latestSnapshot = await prisma.portfolioSnapshot.findFirst({
+        orderBy: { timestamp: "desc" },
+      });
+      wctcBalance = latestSnapshot?.wctcBalance || 0;
+      usdcBalance = latestSnapshot?.usdcBalance || 0;
+      currentBalanceUsd = latestSnapshot?.totalValueUsd || 0;
+    }
 
     // 6. Calculate Percentage Growth (Simple Estimate)
     // (Total PnL / (Current Balance - Total PnL)) * 100
-    // This assumes the balance grew purely from trading. 
-    // For more accuracy, track "deposits" in DB.
-    const currentBalanceUsd = latestSnapshot?.totalValueUsd || 0;
     const totalPnL = tradeStats._sum.realizedPnL || 0;
     const startingCapital = currentBalanceUsd - totalPnL;
     
@@ -64,8 +129,8 @@ export async function GET(req: Request) {
     }
 
     return NextResponse.json({
-      wctcBalance: latestSnapshot?.wctcBalance || 0,
-      usdcBalance: latestSnapshot?.usdcBalance || 0,
+      wctcBalance,
+      usdcBalance,
       walletBalanceUsd: currentBalanceUsd,
       alphaPurchased: alphaCount,
       totalPnL: totalPnL,

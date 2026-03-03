@@ -101,7 +101,7 @@ Return ONLY JSON.
         return {"action": "IGNORE", "error": "GitHub Models client not configured"}
     try:
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model="gpt-4o",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message}
@@ -233,6 +233,21 @@ async def handle_chat(request: ChatRequest):
         resp = intent.get("conversational_response")
         return {"reply": resp if resp and str(resp).strip() else "▶️ Resuming! I have cleared spend blocks and am ready to trade."}
     return {"reply": "✅ Command received and processed!"}
+
+@app.get("/agent/decision-log")
+async def get_decision_log():
+    """Fetch recent trade decisions from the database."""
+    # Always query the database directly - it's faster and avoids agent instance locks
+    try:
+        from agent.agent_state_db import AgentStateDB
+        db = AgentStateDB()
+        decisions = db.get_trade_decisions(limit=50)
+        return decisions
+    except Exception as e:
+        print(f"❌ Error fetching decisions: {e}")
+        import traceback
+        traceback.print_exc()
+        return []
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

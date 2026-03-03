@@ -45,7 +45,14 @@ def mint_test_tokens(amount_in_ether):
     try:
         balance = wctc.functions.balanceOf(account.address).call()
         decimals = wctc.functions.decimals().call()
-        print(f"   Current WCTC: {balance / (10 ** decimals):.2f}")
+        current_balance = balance / (10 ** decimals)
+        print(f"   Current WCTC: {current_balance:.2f}")
+        
+        # Only mint if balance is low (< 1000 WCTC)
+        if current_balance >= 1000:
+            print(f"\n✅ Balance sufficient ({current_balance:.2f} WCTC). Skipping mint.")
+            print(f"💡 Now run: python check_and_add_liquidity.py")
+            return 0
     except Exception as e:
         print(f"   Could not check balance: {e}")
         decimals = 18

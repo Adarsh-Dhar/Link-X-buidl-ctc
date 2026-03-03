@@ -1,6 +1,7 @@
 
 import time
 import uuid
+import sys
 from agent.wallet_manager import WalletManager
 
 class TradingEngine:
@@ -35,6 +36,7 @@ class TradingEngine:
     async def execute_swap(self, token_in, token_out, amount_in, max_slippage=5.0):
         try:
             print(f"[TradingEngine] Swapping {amount_in} {token_in} to {token_out}...")
+            sys.stdout.flush()
             import os
             # Production mode: Use real DEX
             from agent.tools import VVS_ROUTER_ADDR, ROUTER_ABI, resolve_address
@@ -57,6 +59,7 @@ class TradingEngine:
             print(f"   [DEBUG] token_in_addr: {token_in_addr}, token_out_addr: {token_out_addr}")
             print(f"   [DEBUG] VVS_FACTORY_ADDR: {os.getenv('VVS_FACTORY_ADDR')}")
             print(f"   [DEBUG] VVS_ROUTER_ADDR: {VVS_ROUTER_ADDR}")
+            sys.stdout.flush()
 
             # CRITICAL: Check if pair exists using factory contract
             factory_addr = os.getenv("VVS_FACTORY_ADDR")
@@ -68,13 +71,16 @@ class TradingEngine:
                 factory = w3.eth.contract(address=Web3.to_checksum_address(factory_addr), abi=factory_abi)
                 pair_address = factory.functions.getPair(token_in_addr, token_out_addr).call()
                 print(f"   [DEBUG] getPair({token_in_addr}, {token_out_addr}) -> {pair_address}")
+                sys.stdout.flush()
                 if pair_address == "0x0000000000000000000000000000000000000000":
                     print(f"   ⚠️  No liquidity pool exists between {token_in} and {token_out}")
                     print(f"   💡 Skipping swap - pool needs to be created and funded first")
                     print(f"   📝 Run: python check_and_add_liquidity.py to set up the pool")
+                    sys.stdout.flush()
                     return None
                 else:
                     print(f"   ✅ Pair exists at: {pair_address}")
+                    sys.stdout.flush()
             
             # Only use CTC and TCTC tokens (ERC20 logic)
             erc20_abi = [
@@ -88,8 +94,10 @@ class TradingEngine:
             # CRITICAL: Check if we have enough balance
             balance = erc20.functions.balanceOf(self.wallet.address).call()
             print(f"   💰 Balance: {balance / (10 ** decimals):.2f} {token_in}")
+            sys.stdout.flush()
             if balance < amount_in_wei:
                 print(f"   ❌ Insufficient {token_in} balance. Need: {amount_in}, Have: {balance / (10 ** decimals):.2f}")
+                sys.stdout.flush()
                 return None
             
             # Get expected output amount from router to calculate slippage
@@ -308,17 +316,22 @@ class TradingEngine:
             tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
             tx_hash_str = self._tx_hash_str(tx_hash)
             print(f"   ⏳ Waiting for Swap confirmation (Hash: {tx_hash_str})...")
+            sys.stdout.flush()
             receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
             # Verify transaction actually succeeded
             if receipt['status'] == 1:
                 print(f"   ✅ Swap Confirmed!")
+                sys.stdout.flush()
                 return tx_hash_str
             else:
                 print(f"   ❌ Swap Failed! Transaction reverted.")
                 print(f"   🔍 Check transaction: {tx_hash_str}")
+                sys.stdout.flush()
                 return None
         except Exception as e:
             error_str = str(e).lower()
+            print(f"❌ [TradingEngine] Error during swap: {e}")
+            sys.stdout.flush()
             if "invalid sequence" in error_str or "nonce" in error_str:
                 print("   ⚠️ Nonce mismatch detected. Retrying with incremented nonce...")
             elif "deployed" in error_str or "no code" in error_str:
@@ -334,4 +347,5 @@ class TradingEngine:
                 print(f"   💡 Try increasing max_slippage or reducing amount")
             else:
                 print(f"❌ [TradingEngine] Production Swap Failed: {e}")
+            sys.stdout.flush()
             return None

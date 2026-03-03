@@ -1,6 +1,8 @@
 import sqlite3
 import os
+import sys
 from datetime import datetime
+import json
 
 class AgentStateDB:
     def record_node_purchase(self, node_title, cost=1.0, wallet_address="0x0000000000000000000000000000000000000000"):
@@ -80,8 +82,13 @@ class AgentStateDB:
             )
             conn.commit()
             conn.close()
+            print(f"   ✅ [DB] Trade decision recorded: {context_str[:50]}...")
+            sys.stdout.flush()
         except Exception as e:
-            print(f"   ❌ [DB Error] {e}")
+            print(f"   ❌ [DB Error] Failed to record trade: {e}")
+            import traceback
+            traceback.print_exc()
+            sys.stdout.flush()
     def __init__(self, db_path="agent/agent_state.db"):
         # Match the path used in your start_all.sh/Prisma logs
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,3 +134,40 @@ class AgentStateDB:
             print(f"   ❌ [DB Error] {e}")
             return []
 
+    def get_trade_decisions(self, limit=50):
+        """Retrieve recent trade decisions from the database for the Decision Log."""
+        try:
+            conn = self._get_connection()
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, context, decidedAt FROM TradeDecision ORDER BY decidedAt DESC LIMIT ?",
+                (limit,)
+            )
+            decisions = cursor.fetchall()
+            conn.close()
+            
+            result = []
+            for d in decisions:
+                try:
+                    # Parse JSON context if available
+                    context = json.loads(d['context']) if d['context'] else {}
+                    result.append({
+                        "id": d['id'],
+                        "action": context.get("action", "TRADE"),
+                        "amount": context.get("amount", "N/A"),
+                        "decidedAt": d['decidedAt']
+                    })
+                except:
+                    # Fallback if context is not valid JSON
+                    result.append({
+                        "id": d['id'],
+                        "action": "TRADE",
+                        "amount": d['context'],
+                        "decidedAt": d['decidedAt']
+                    })
+            
+            return result
+        except Exception as e:
+            print(f"   ❌ [DB Error] {e}")
+            return []

@@ -44,6 +44,20 @@ def main():
     except Exception as e:
         print(f"Could not get decimals: {e}")
         decimals = 6
+    
+    # Check current balance first
+    try:
+        current_balance_wei = usdc.functions.balanceOf(account.address).call()
+        current_balance = current_balance_wei / (10 ** decimals)
+        print(f"Current USDC balance: {current_balance:.2f}")
+        
+        # Only mint if balance is low (< 1000 USDC)
+        if current_balance >= 1000:
+            print(f"✅ Balance sufficient ({current_balance:.2f} USDC). Skipping mint.")
+            return 0
+    except Exception as e:
+        print(f"Warning: Could not check balance: {e}")
+    
     amount = 1000 * (10 ** decimals)
     print(f"Minting {1000} USDC to {account.address}...")
     nonce = w3.eth.get_transaction_count(account.address)

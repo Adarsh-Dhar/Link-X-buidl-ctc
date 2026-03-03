@@ -9,7 +9,7 @@ export AGENT_MIN_ACCURACY=10   # Equivalent to minScore/threshold
 export AGENT_MAX_COST=0.4     # Max USDC to spend per cycle
 export AGENT_LOOP_INTERVAL_SEC=10   # Continuous cycles
 export AI_CALL_GAP_SEC=0            # Disable model call gap pacing
-export CONTINUOUS_TRADING=true      # Keep trading while directional bias persists
+export CONTINUOUS_TRADING=true      # ENABLED: Allow same-direction re-entry when signal persists
 export MIN_TRADE_INTERVAL_SEC=10    # Min seconds between consecutive same-direction swaps
 
 echo "🚀 STARTING ALPHA CONSUMER (EXPERT MODE)"
@@ -85,14 +85,17 @@ lsof -ti:4001 2>/dev/null | xargs -r kill -9 2>/dev/null || true
 lsof -ti:4002 2>/dev/null | xargs -r kill -9 2>/dev/null || true
 lsof -ti:4003 2>/dev/null | xargs -r kill -9 2>/dev/null || true
 lsof -ti:4004 2>/dev/null | xargs -r kill -9 2>/dev/null || true
-# DO NOT kill ports 4000-4047, these are managed by Docker Compose
-# Check if Docker is running before trying to use it
+
+# Start node services - prefer Docker if available, otherwise run directly
 if docker info >/dev/null 2>&1; then
-    echo "   ✅ Docker is running, managing containers..."
+    echo "   ✅ Docker is running, starting nodes via docker-compose.nodes.yml..."
     docker compose -f "$SCRIPT_DIR/docker-compose.nodes.yml" down 2>/dev/null || true
     docker compose -f "$SCRIPT_DIR/docker-compose.nodes.yml" up -d 2>/dev/null || true
+    echo "   ✅ Node services started in Docker containers"
+    NODES_IN_DOCKER=true
 else
-    echo "   ⚠️  Docker is not running, skipping container management..."
+    echo "   ⚠️  Docker is not running, nodes will be started directly below..."
+    NODES_IN_DOCKER=false
 fi
 sleep 2
 
@@ -155,9 +158,34 @@ fi
 
 # 7. Ensure Liquidity and Funds
 cd "$SCRIPT_DIR/contract"
-echo "🔍 Checking and adding liquidity if needed..."
-# Skip liquidity check for now - will handle manually if needed
-echo "⏭️  Skipping liquidity check (optional step - run manually if needed)"
+echo "� Auto-funding and liquidity setup..."
+
+# Check if Python is available
+if [ -n "$AGENT_PY" ]; then
+    echo "   🪙 Minting USDC tokens..."
+    if "$AGENT_PY" mint_usdc.py; then
+        echo "   ✅ USDC minted successfully"
+    else
+        echo "   ❌ USDC minting failed - check mint_usdc.py output"
+    fi
+    
+    echo "   🦙 Minting WCTC tokens..."
+    if "$AGENT_PY" mint_wctc.py 1000; then
+        echo "   ✅ WCTC minted successfully"
+    else
+        echo "   ❌ WCTC minting failed - check mint_wctc.py output"
+    fi
+    
+    echo "   💧 Checking and adding liquidity..."
+    if "$AGENT_PY" check_and_add_liquidity.py; then
+        echo "   ✅ Liquidity check completed"
+    else
+        echo "   ❌ Liquidity setup failed - check check_and_add_liquidity.py output"
+    fi
+else
+    echo "   ⚠️  Python not available - skipping auto-funding"
+    echo "      Run manually: cd contract && python3 mint_usdc.py && python3 mint_wctc.py && python3 check_and_add_liquidity.py"
+fi
 
 cd "$SCRIPT_DIR"
 
@@ -182,20 +210,28 @@ echo "📡 Starting Node Services..."
 cd "$SCRIPT_DIR/server"
 sleep 3
 
-echo "   🔗 Sentiment Node (port 4002)..."
-node node_sentiment.js > "$SENTIMENT_LOG" 2>&1 &
-SENTIMENT_PID=$!
-sleep 3
+# Only start nodes directly if Docker is not managing them
+if [ "$NODES_IN_DOCKER" = "false" ]; then
+    echo "   🔗 Sentiment Node (port 4002)..."
+    node node_sentiment.js > "$SENTIMENT_LOG" 2>&1 &
+    SENTIMENT_PID=$!
+    sleep 3
 
-echo "   🔗 Macro Node (port 4003)..."
-node node_macro.js > "$MACRO_LOG" 2>&1 &
-MACRO_PID=$!
-sleep 3
+    echo "   🔗 Macro Node (port 4003)..."
+    node node_macro.js > "$MACRO_LOG" 2>&1 &
+    MACRO_PID=$!
+    sleep 3
 
-echo "   🔗 Microstructure Node (port 4001)..."
-node node_microstructure.js > "$MICROSTRUCTURE_LOG" 2>&1 &
-MICROSTRUCTURE_PID=$!
-sleep 2
+    echo "   🔗 Microstructure Node (port 4001)..."
+    node node_microstructure.js > "$MICROSTRUCTURE_LOG" 2>&1 &
+    MICROSTRUCTURE_PID=$!
+    sleep 2
+else
+    echo "   ✅ Nodes already running in Docker containers"
+    SENTIMENT_PID=""
+    MACRO_PID=""
+    MICROSTRUCTURE_PID=""
+fi
 
 # Stream only agent trade/data activity in this terminal
 start_agent_focus_stream() {

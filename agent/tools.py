@@ -42,14 +42,11 @@ load_dotenv()
 class AlphaStrategist:
     def __init__(self, api_key=None):
         self.github_models_api_key = api_key or os.getenv("GITHUB_MODELS_API_KEY")
-        self.disable_remote_ai = False
-        self._auth_error_reported = False
         if not self.github_models_api_key:
-            print("⚠️ [Strategist] GITHUB_MODELS_API_KEY missing. Using local fallback strategist.")
-            self.disable_remote_ai = True
+            raise ValueError("❌ GITHUB_MODELS_API_KEY required for pure market-data trading. No fallback available.")
         endpoint = (os.getenv("GITHUB_MODELS_ENDPOINT") or "https://models.inference.ai.azure.com").rstrip("/")
         self.github_models_url = f"{endpoint}/chat/completions"
-        self.model_name = "gpt-4o-mini"
+        self.model_name = "gpt-4o"
         self.min_call_gap_sec = int(os.getenv("AI_CALL_GAP_SEC", "60"))
         self._last_model_call_ts = 0.0
         self.system_prompt = (
@@ -58,55 +55,16 @@ class AlphaStrategist:
             "ALWAYS respond in JSON with two fields: 'execution_bias' (LONG, SHORT, or NEUTRAL) and 'risk_confidence' (a float between 0.0 and 1.0). "
             "Also include a 'reasoning' field with your analysis. "
             "CONFIDENCE CALCULATION: You must calculate confidence based on the strength of the Technical Trend. "
-            "If technicals are bullish (+5.0 price change), use 0.65. If strongly bullish (+20.0), use 0.82. "
-            "If 'purchased_intelligence' is provided and agrees with technicals, you MUST raise confidence to 0.90+. "
+            "Base your decision PURELY on price data - no sentiment or external context allowed. "
             "NEVER repeat the same confidence number every cycle; vary it based on the exact price change decimals. "
             "If you are uncertain, set execution_bias to NEUTRAL and risk_confidence to 0.0. "
             "RULES: 4. PATIENCE: If you are currently in a position (LONG/SHORT), do not suggest a reversal (FLIP) unless the technical change is greater than 10.0 points. Small fluctuations should be handled as NEUTRAL or HOLD to save on slippage costs."
         )
 
-    def _pick_default_node(self, node_catalog):
-        if not node_catalog:
-            return []
-        # Prefer sentiment/macro style nodes first
-        preferred = [
-            n for n in node_catalog
-            if "sentiment" in str(n.get("title", "")).lower()
-            or "macro" in str(n.get("title", "")).lower()
-        ]
-        chosen = preferred[0] if preferred else node_catalog[0]
-        return [chosen.get("title")]
-
-    def _local_assess_data_needs(self, market_snapshot, node_catalog, reason="local fallback"):
-        try:
-            price_change = float(market_snapshot.get("price_change", 0.0) or 0.0)
-        except Exception:
-            price_change = 0.0
-
-        # Conservative local procurement rule
-        if abs(price_change) >= 1.0 and node_catalog:
-            return {
-                "nodes_to_buy": self._pick_default_node(node_catalog),
-                "reasoning": f"{reason}: |price_change| >= 1.0"
-            }
-        return {"nodes_to_buy": [], "reasoning": f"{reason}: no procurement needed"}
-
-    def _local_strategy(self, market_data, reason="local fallback"):
-        try:
-            price_change = float(market_data.get("price_change", 0.0) or 0.0)
-        except Exception:
-            price_change = 0.0
-
-        if price_change > 1.0:
-            return {"execution_bias": "LONG", "risk_confidence": min(0.8, max(0.25, abs(price_change) / 20.0)), "reasoning": reason}
-        if price_change < -1.0:
-            return {"execution_bias": "SHORT", "risk_confidence": min(0.8, max(0.25, abs(price_change) / 20.0)), "reasoning": reason}
-        return {"execution_bias": "NEUTRAL", "risk_confidence": 0.0, "reasoning": reason}
+    # REMOVED: Local fallback logic
+    # All AI failures will now raise exceptions and show raw errors
 
     async def assess_data_needs(self, market_snapshot, node_catalog):
-        if self.disable_remote_ai:
-            return self._local_assess_data_needs(market_snapshot, node_catalog)
-
         # Pre-process: Calculate 'Seconds Since Last Buy' for the AI
         from datetime import datetime
         import json
@@ -138,23 +96,11 @@ class AlphaStrategist:
             response = await self._generate_content(scout_prompt)
             return json.loads(response)
         except Exception as e:
-            print(f"   ⚠️ Scout Error: {e}")
-            if "401" in str(e) or "Unauthorized" in str(e):
-                self.disable_remote_ai = True
-                if not self._auth_error_reported:
-                    print("   ⚠️ [Strategist] AI auth failed (401). Switched to local fallback strategist.")
-                    self._auth_error_reported = True
-                return self._local_assess_data_needs(market_snapshot, node_catalog, reason="401 fallback")
-            # Fallback: if rate-limited, buy one stale node to keep intelligence flow alive
-            if "429" in str(e) and node_catalog:
-                stale_nodes = [n for n in node_catalog if int(n.get('seconds_since_last_buy', 999999)) >= 300]
-                if stale_nodes:
-                    return {"nodes_to_buy": [stale_nodes[0].get("title")], "reasoning": "429 fallback purchase."}
-            return self._local_assess_data_needs(market_snapshot, node_catalog, reason="error fallback")
+            print(f"   ❌ Scout Error: {e}")
+            raise  # No fallback - show raw error
 
     async def get_strategy(self, market_data, memory):
-        if self.disable_remote_ai:
-            return self._local_strategy(market_data)
+        # No fallback - AI must be available
 
         import re  # only re is needed here, json is already imported at top
         user_message = f"MARKET SNAPSHOT: {json.dumps(market_data, indent=2)}"
@@ -193,24 +139,11 @@ class AlphaStrategist:
             else:
                 return {"execution_bias": "NEUTRAL", "risk_confidence": 0.0, "reasoning": response.strip() + " (No valid confidence found, defaulting to NEUTRAL)"}
         except Exception as e:
-            print(f"   ⚠️ Strategist Error: {e}")
-            if "401" in str(e) or "Unauthorized" in str(e):
-                self.disable_remote_ai = True
-                if not self._auth_error_reported:
-                    print("   ⚠️ [Strategist] AI auth failed (401). Switched to local fallback strategist.")
-                    self._auth_error_reported = True
-                return self._local_strategy(market_data, reason="401 fallback")
-            try:
-                print(f"   ⚠️ Raw strategist response: {response}")
-            except Exception:
-                pass
-            return self._local_strategy(market_data, reason="error fallback")
+            print(f"   ❌ Strategist Error: {e}")
+            raise  # No fallback - show raw error
 
     async def _generate_content(self, content, system_override=None):
         import asyncio
-
-        if self.disable_remote_ai:
-            raise RuntimeError("Remote AI disabled")
 
         # Global pacing for this strategist instance to avoid 429s
         now = time.time()

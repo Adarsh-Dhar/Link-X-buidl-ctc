@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import json
 import asyncio
@@ -60,7 +61,8 @@ class PredictiveAgent:
             self.forced_bias = None
 
     async def run_cycle(self):
-        self.check_for_overrides()
+        # check_for_overrides() disabled - trading on pure market data only
+        # self.check_for_overrides()
 
         # 2. Get Basic Market Data
         df = await self.analyst.get_latest_tape()
@@ -80,11 +82,17 @@ class PredictiveAgent:
 
         # --- SCOUT PHASE ---
         node_catalog = self.state_db.get_active_nodes_catalog()
+        # FILTER: Only allow microstructure nodes for pure price-based trading
+        microstructure_catalog = [
+            n for n in node_catalog
+            if "microstructure" in str(n.get("category", "")).lower()
+            or "microstructure" in str(n.get("title", "")).lower()
+        ]
         purchased_intel = {}
-        if node_catalog:
-            # Ask AI which nodes are relevant
-            print("   🔎 [Scout] Assessing node catalog...")
-            procurement = await self.strategist.assess_data_needs(initial_snapshot, node_catalog)
+        if microstructure_catalog:
+            # Ask AI which nodes are relevant (microstructure only)
+            print("   🔎 [Scout] Assessing microstructure node catalog...")
+            procurement = await self.strategist.assess_data_needs(initial_snapshot, microstructure_catalog)
             requested_nodes = procurement.get('nodes_to_buy', [])
             print(f"   📋 [Scout] Requested nodes: {requested_nodes}")
             if requested_nodes:
@@ -143,27 +151,34 @@ class PredictiveAgent:
         # --- END SCOUT PHASE ---
 
         # 4. TRADER PHASE
-        # Update full_context to include the intelligence we just 'bought'
-        full_context = {**initial_snapshot, "purchased_intelligence": purchased_intel}
-        print("   🧠 [Strategist] Analyzing market...")
-        decision = await self.strategist.get_strategy(full_context, self.short_term_memory)
+        # PURE MARKET DATA: Only pass price data to strategist (no sentiment, no forced bias)
+        pure_market_context = {
+            "current_price": initial_snapshot["current_price"],
+            "price_change": initial_snapshot["price_change"]
+        }
+        print("   🧠 [Strategist] Analyzing pure market data...")
+        decision = await self.strategist.get_strategy(pure_market_context, {})
         bias = decision.get('execution_bias', 'NEUTRAL')
         conf = float(decision.get('risk_confidence', 0.0))
         print(f"   📊 [Strategist] Decision: {bias} (confidence: {conf:.2f})")
         should_trade = False
+        now_ts = time.time()
+        # Trade on position change by default
         if bias != self.current_position:
             should_trade = True
             print(f"   🔄 [Position Change] {self.current_position} -> {bias}")
-        elif self.continuous_trading and bias in ("LONG", "SHORT"):
-            seconds_since_trade = time.time() - float(self.last_trade_time or 0)
-            if seconds_since_trade >= self.min_trade_interval_sec:
-                should_trade = True
-                print(f"   ♻️  [Continuous] Re-entering {bias} after {seconds_since_trade:.0f}s")
-            else:
-                print(f"   ⏱️  [Continuous] Waiting {self.min_trade_interval_sec - seconds_since_trade:.0f}s before next {bias} trade")
-        elif bias == self.current_position and conf > (self.last_trade_confidence + 0.15):
+        # Optional continuous re-entry while directional bias persists
+        elif (
+            self.continuous_trading
+            and bias in ("LONG", "SHORT")
+            and (now_ts - self.last_trade_time) >= self.min_trade_interval_sec
+        ):
             should_trade = True
-            print(f"   📈 [Scale In] Conviction increased ({self.last_trade_confidence:.2f} -> {conf:.2f})")
+            print(
+                f"   🔁 [Re-Entry] {bias} persists | "
+                f"elapsed={int(now_ts - self.last_trade_time)}s "
+                f"(min={self.min_trade_interval_sec}s)"
+            )
         else:
             print(f"   ⏳ [Hold] Maintaining {self.current_position} position")
         if should_trade:
@@ -216,7 +231,11 @@ class PredictiveAgent:
             ]
             erc20 = w3.eth.contract(address=checksum_address, abi=erc20_abi)
             decimals = int(erc20.functions.decimals().call())
-        except Exception:
+            print(f"   [DEBUG] Fetched decimals for {token_address}: {decimals}")
+            sys.stdout.flush()
+        except Exception as e:
+            print(f"   [DEBUG] Failed to fetch decimals for {token_address}: {e}, defaulting to 18")
+            sys.stdout.flush()
             decimals = 18
         self._token_decimals_cache[token_address] = decimals
         return decimals
@@ -243,9 +262,24 @@ class PredictiveAgent:
         else:
             return False
 
-        raw_balance = float(await self.wallet.get_token_balance(addr_in))
+        raw_balance_result = await self.wallet.get_token_balance(addr_in)
+        print(f"   [DEBUG] get_token_balance returned: {raw_balance_result} (type: {type(raw_balance_result).__name__})")
+        sys.stdout.flush()
+        
+        # Convert to human-readable format
         decimals = self._get_token_decimals(addr_in)
-        bal = raw_balance / (10 ** decimals)
+        
+        # Check if balance is already in human-readable format (has decimal) or wei (integer)
+        if isinstance(raw_balance_result, (int, float)) and raw_balance_result > 1000000:
+            # Likely in wei, need to divide
+            bal = float(raw_balance_result) / (10 ** decimals)
+        else:
+            # Already in human-readable format
+            bal = float(raw_balance_result)
+        
+        print(f"   [DEBUG] Token: {token_in}, Balance: {bal:.6f} {token_in}")
+        sys.stdout.flush()
+        
         if bal <= 0:
             return False
         # Skip dust-size balances so no 0-amount swaps are emitted
@@ -253,13 +287,11 @@ class PredictiveAgent:
         if bal < MIN_EXECUTABLE:
             return False
 
-        # 2. IMPLEMENT MINIMUM FLOOR
-        # Calculate raw amount based on confidence
-        raw_amount = bal * confidence * 0.99 if action != "NEUTRAL" else bal * 0.99
-        # Enforce a minimum of 5.0 tokens to avoid pool liquidity/dust errors
-        # If the balance is less than 5.0, just send the whole remaining balance
-        MIN_TRADE = 5.0
-        amount_in = max(raw_amount, min(bal, MIN_TRADE))
+        # CONFIDENCE-BASED SIZING: Only trade when confidence * balance > 0.1
+        amount_in = bal * confidence * 0.99
+        if amount_in < 0.1:
+            print(f"   ⚠️  Trade amount too small ({amount_in:.4f}). Skipping trade.")
+            return False
 
         result = await self.trading.execute_swap(token_in, token_out, amount_in, max_slippage=self.max_slippage)
         if result:
@@ -271,8 +303,7 @@ class PredictiveAgent:
             if is_new_tx:
                 print(f"   💱 [SWAP TX] {result} | {human_amount} → {token_out.lower()}")
 
-            # Log swap to transaction logger
-            if is_new_tx:
+                # Log swap to transaction logger
                 logger = get_logger()
                 logger.log_swap(
                     tx_hash=result,
@@ -284,19 +315,22 @@ class PredictiveAgent:
                     status="confirmed"
                 )
                 self._last_logged_swap_tx = result
-            # Log structured JSON for the frontend
-            if hasattr(self, "db"):
-                self.db.record_trade_decision({
-                    "action": direction,
-                    "amount": human_amount
-                })
-            elif hasattr(self, "state_db"):
+                
+            # Log structured JSON for the frontend (always when swap succeeds)
+            try:
                 self.state_db.record_trade_decision({
                     "action": direction,
                     "amount": human_amount,
                     "ticker": f"{token_in}/{token_out}"
                 })
+            except Exception as e:
+                print(f"   ❌ [Trade Log Error] Failed to record trade: {e}")
+                import traceback
+                traceback.print_exc()
+                sys.stdout.flush()
             timestamp = datetime.now().strftime("%d/%m/%Y, %H:%M:%S")
             print(f"{token_in.lower()} -> {token_out.lower()} {amount_str} {timestamp}")
             return True
+        else:
+            print(f"   ❌ [Swap Failed] {token_in} → {token_out} ({amount_in:.4f}). Check logs above for details.")
         return False
