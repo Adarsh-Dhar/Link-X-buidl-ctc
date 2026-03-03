@@ -41,7 +41,6 @@ function normalizeStatus(status?: string): "PENDING" | "CONFIRMED" | "FAILED" {
 
 export async function POST() {
   try {
-    const db = prisma as any;
     const txLogPath = process.env.AGENT_TX_LOG_PATH || path.resolve(process.cwd(), "../agent/transaction_log.json");
 
     const raw = await fs.readFile(txLogPath, "utf8");
@@ -62,35 +61,85 @@ export async function POST() {
       const status = normalizeStatus(p.status);
       const createdAt = parseDate(p.timestamp);
 
-      await db.transaction.upsert({
-        where: { txHash },
-        update: {
-          txType: "X402_PAYMENT",
-          status,
-          tokenIn: "USDC",
-          amountIn: p.amount_usdc != null ? Number(p.amount_usdc) : null,
-          toAddress: p.recipient_wallet ?? null,
-          nodeId: p.node_id ?? null,
-          nodeName: p.node_name ?? null,
-          dataType: p.data_type ?? null,
-          confirmedAt: status === "CONFIRMED" ? createdAt || new Date() : null,
-          metadata: JSON.stringify({ source: "agent.transaction_log.json", kind: "x402_payment" }),
-        },
-        create: {
-          txHash,
-          txType: "X402_PAYMENT",
-          status,
-          tokenIn: "USDC",
-          amountIn: p.amount_usdc != null ? Number(p.amount_usdc) : null,
-          toAddress: p.recipient_wallet ?? null,
-          nodeId: p.node_id ?? null,
-          nodeName: p.node_name ?? null,
-          dataType: p.data_type ?? null,
-          createdAt,
-          confirmedAt: status === "CONFIRMED" ? createdAt || new Date() : null,
-          metadata: JSON.stringify({ source: "agent.transaction_log.json", kind: "x402_payment" }),
-        },
-      });
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "Transaction" (
+          id, txHash, txType, status, tokenIn, tokenOut, amountIn, amountOut, amountUsd,
+          priceImpact, chainId, network, blockNumber, fromAddress, toAddress, nodeId,
+          nodeName, dataType, metadata, createdAt, updatedAt, confirmedAt
+        ) VALUES (
+          lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?
+        )
+        ON CONFLICT(txHash) DO UPDATE SET
+          txType=excluded.txType,
+          status=excluded.status,
+          tokenIn=excluded.tokenIn,
+          tokenOut=excluded.tokenOut,
+          amountIn=excluded.amountIn,
+          amountOut=excluded.amountOut,
+          amountUsd=excluded.amountUsd,
+          priceImpact=excluded.priceImpact,
+          chainId=excluded.chainId,
+          network=excluded.network,
+          blockNumber=excluded.blockNumber,
+          fromAddress=excluded.fromAddress,
+          toAddress=excluded.toAddress,
+          nodeId=excluded.nodeId,
+          nodeName=excluded.nodeName,
+          dataType=excluded.dataType,
+          metadata=excluded.metadata,
+          updatedAt=excluded.updatedAt,
+          confirmedAt=excluded.confirmedAt`,
+        txHash,
+        "X402_PAYMENT",
+        status,
+        "USDC",
+        null,
+        p.amount_usdc != null ? Number(p.amount_usdc) : null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        p.recipient_wallet ?? null,
+        p.node_id ?? null,
+        p.node_name ?? null,
+        p.data_type ?? null,
+        JSON.stringify({ source: "agent.transaction_log.json", kind: "x402_payment" }),
+        createdAt?.toISOString() ?? new Date().toISOString(),
+        new Date().toISOString(),
+        status === "CONFIRMED" ? (createdAt?.toISOString() ?? new Date().toISOString()) : null,
+      );
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "NodePurchaseTransaction" (
+          id, txHash, nodeName, pricePaid, timestamp, nodeId, status, toAddress, metadata, createdAt, updatedAt
+        ) VALUES (
+          lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+        ON CONFLICT(txHash) DO UPDATE SET
+          nodeName=excluded.nodeName,
+          pricePaid=excluded.pricePaid,
+          timestamp=excluded.timestamp,
+          nodeId=excluded.nodeId,
+          status=excluded.status,
+          toAddress=excluded.toAddress,
+          metadata=excluded.metadata,
+          updatedAt=excluded.updatedAt`,
+        txHash,
+        p.node_name || "Unknown Node",
+        p.amount_usdc != null ? Number(p.amount_usdc) : 0,
+        createdAt?.toISOString() ?? new Date().toISOString(),
+        p.node_id ?? null,
+        status,
+        p.recipient_wallet ?? null,
+        JSON.stringify({ source: "agent.transaction_log.json", kind: "x402_payment" }),
+        new Date().toISOString(),
+        new Date().toISOString(),
+      );
 
       imported += 1;
     }
@@ -105,33 +154,58 @@ export async function POST() {
       const status = normalizeStatus(s.status);
       const createdAt = parseDate(s.timestamp);
 
-      await db.transaction.upsert({
-        where: { txHash },
-        update: {
-          txType: "SWAP",
-          status,
-          tokenIn: s.token_in ?? null,
-          tokenOut: s.token_out ?? null,
-          amountIn: s.amount_in != null ? Number(s.amount_in) : null,
-          amountOut: s.amount_out != null ? Number(s.amount_out) : null,
-          priceImpact: s.price_impact != null ? Number(s.price_impact) : null,
-          confirmedAt: status === "CONFIRMED" ? createdAt || new Date() : null,
-          metadata: JSON.stringify({ source: "agent.transaction_log.json", kind: "swap" }),
-        },
-        create: {
-          txHash,
-          txType: "SWAP",
-          status,
-          tokenIn: s.token_in ?? null,
-          tokenOut: s.token_out ?? null,
-          amountIn: s.amount_in != null ? Number(s.amount_in) : null,
-          amountOut: s.amount_out != null ? Number(s.amount_out) : null,
-          priceImpact: s.price_impact != null ? Number(s.price_impact) : null,
-          createdAt,
-          confirmedAt: status === "CONFIRMED" ? createdAt || new Date() : null,
-          metadata: JSON.stringify({ source: "agent.transaction_log.json", kind: "swap" }),
-        },
-      });
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "Transaction" (
+          id, txHash, txType, status, tokenIn, tokenOut, amountIn, amountOut, amountUsd,
+          priceImpact, chainId, network, blockNumber, fromAddress, toAddress, nodeId,
+          nodeName, dataType, metadata, createdAt, updatedAt, confirmedAt
+        ) VALUES (
+          lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?
+        )
+        ON CONFLICT(txHash) DO UPDATE SET
+          txType=excluded.txType,
+          status=excluded.status,
+          tokenIn=excluded.tokenIn,
+          tokenOut=excluded.tokenOut,
+          amountIn=excluded.amountIn,
+          amountOut=excluded.amountOut,
+          amountUsd=excluded.amountUsd,
+          priceImpact=excluded.priceImpact,
+          chainId=excluded.chainId,
+          network=excluded.network,
+          blockNumber=excluded.blockNumber,
+          fromAddress=excluded.fromAddress,
+          toAddress=excluded.toAddress,
+          nodeId=excluded.nodeId,
+          nodeName=excluded.nodeName,
+          dataType=excluded.dataType,
+          metadata=excluded.metadata,
+          updatedAt=excluded.updatedAt,
+          confirmedAt=excluded.confirmedAt`,
+        txHash,
+        "SWAP",
+        status,
+        s.token_in ?? null,
+        s.token_out ?? null,
+        s.amount_in != null ? Number(s.amount_in) : null,
+        s.amount_out != null ? Number(s.amount_out) : null,
+        null,
+        s.price_impact != null ? Number(s.price_impact) : null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        JSON.stringify({ source: "agent.transaction_log.json", kind: "swap" }),
+        createdAt?.toISOString() ?? new Date().toISOString(),
+        new Date().toISOString(),
+        status === "CONFIRMED" ? (createdAt?.toISOString() ?? new Date().toISOString()) : null,
+      );
 
       imported += 1;
     }

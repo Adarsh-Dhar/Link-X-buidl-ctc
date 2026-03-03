@@ -1,47 +1,89 @@
+"use client";
+
 import { useEffect, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export function DataStreamWidget() {
-  const [data, setData] = useState<any[]>([]);
+  const [nodePurchases, setNodePurchases] = useState<any[]>([]);
 
   useEffect(() => {
     let isMounted = true;
-    const fetchData = async () => {
+    const fetchNodePurchases = async () => {
       try {
-        const res = await fetch("/api/agent/data-log");
+        const res = await fetch("/api/node-purchases?limit=50");
         if (!res.ok) return;
         const json = await res.json();
-        if (isMounted) setData(json.dataLog || []);
-      } catch {}
+        if (isMounted) {
+          const purchases = json.nodePurchaseTransactions || [];
+          // Ensure txHash is properly set
+          const enriched = purchases.map((p: any) => ({
+            ...p,
+            txHash: p.txHash || p.hash || p.tx_hash,
+          }));
+          setNodePurchases(enriched);
+        }
+      } catch (e) {
+        console.error("Error fetching node purchases:", e);
+      }
     };
-    fetchData();
-    const interval = setInterval(fetchData, 5000);
+    fetchNodePurchases();
+    const interval = setInterval(fetchNodePurchases, 5000);
     return () => {
       isMounted = false;
       clearInterval(interval);
     };
   }, []);
 
+  const handleNodeNameClick = (txHash: string) => {
+    console.log("Node clicked with txHash:", txHash);
+    if (txHash && String(txHash).trim()) {
+      const url = `https://creditcoin-testnet.blockscout.com/tx/${String(txHash).toLowerCase()}`;
+      console.log("Opening URL:", url);
+      window.open(url, "_blank");
+    } else {
+      console.warn("No valid txHash provided:", txHash);
+    }
+  };
+
   return (
-    <div className="p-4 border rounded bg-white shadow">
-      <h3 className="font-bold mb-2">Data Stream</h3>
-      <div className="h-40 overflow-y-auto text-xs">
-        {data.length === 0 ? (
-          <div className="text-gray-400">No data yet.</div>
-        ) : (
-          data.map((entry, i) => (
-            <div key={i} className="mb-1">
-              <span className="text-muted-foreground text-xs">
-                {entry.fetchedAt ? new Date(entry.fetchedAt).toLocaleString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit'
-                }) : ''}
-              </span> <b>{entry.nodeName}</b>: {entry.normalized ?? entry.data}
-            </div>
-          ))
-        )}
+    <div className="rounded-md border">
+      <div className="max-h-[400px] overflow-y-auto">
+        <Table>
+          <TableHeader className="sticky top-0 bg-background z-10">
+            <TableRow>
+              <TableHead>Node Name</TableHead>
+              <TableHead>Price Paid</TableHead>
+              <TableHead className="text-right">Date and Time</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {nodePurchases.length === 0 ? (
+              <TableRow key="empty-row">
+                <TableCell colSpan={3} className="text-center py-4 text-muted-foreground">
+                  No node purchases yet.
+                </TableCell>
+              </TableRow>
+            ) : (
+              nodePurchases.map((purchase, idx) => {
+                const key = purchase.txHash || idx;
+                return (
+                  <TableRow key={key}>
+                    <TableCell
+                      className="font-bold text-primary cursor-pointer hover:underline"
+                      onClick={() => handleNodeNameClick(purchase.txHash)}
+                    >
+                      {purchase.nodeName || "N/A"}
+                    </TableCell>
+                    <TableCell>{purchase.pricePaid ? `${purchase.pricePaid} USDC` : "N/A"}</TableCell>
+                    <TableCell className="text-right text-muted-foreground text-xs">
+                      {new Date(purchase.timestamp).toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

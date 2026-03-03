@@ -13,10 +13,15 @@ export function DecisionLog() {
         const data = await res.json();
         const rows = Array.isArray(data?.transactions) ? data.transactions : [];
 
-        const logData = rows.map((tx: any) => {
+        // Filter out X402_PAYMENT (node purchase) transactions
+        const swapTransactions = rows.filter((tx: any) => tx?.txType !== "X402_PAYMENT");
+
+        const logData = swapTransactions.map((tx: any) => {
           const tokenIn = tx?.tokenIn || "";
           const tokenOut = tx?.tokenOut || "";
           const amountIn = typeof tx?.amountIn === "number" ? tx.amountIn : null;
+          // Ensure txHash is properly extracted
+          const txHash = tx?.txHash || tx?.hash || tx?.tx_hash;
 
           let action = tx?.txType || "TRANSACTION";
           let amount = amountIn != null ? `${amountIn} ${tokenIn}`.trim() : "N/A";
@@ -29,7 +34,8 @@ export function DecisionLog() {
           }
 
           return {
-            id: tx?.id || tx?.txHash,
+            id: tx?.id || txHash,
+            txHash,
             decidedAt: tx?.createdAt,
             action,
             amount,
@@ -39,6 +45,7 @@ export function DecisionLog() {
 
         setDecisions(logData);
       } catch (e) {
+        console.error("Error fetching decisions:", e);
         setDecisions([]);
       }
     };
@@ -47,17 +54,29 @@ export function DecisionLog() {
     return () => clearInterval(interval);
   }, []);
 
+  const handleActionClick = (txHash: string) => {
+    console.log("Action clicked with txHash:", txHash);
+    if (txHash && String(txHash).trim()) {
+      const url = `https://creditcoin-testnet.blockscout.com/tx/${String(txHash).toLowerCase()}`;
+      console.log("Opening URL:", url);
+      window.open(url, "_blank");
+    } else {
+      console.warn("No valid txHash provided:", txHash);
+    }
+  };
+
   return (
     <div className="rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Action</TableHead>
-            <TableHead>Amount</TableHead>
-            <TableHead className="text-right">Date and Time</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
+      <div className="max-h-[400px] overflow-y-auto">
+        <Table>
+          <TableHeader className="sticky top-0 bg-background z-10">
+            <TableRow>
+              <TableHead>Action</TableHead>
+              <TableHead>Amount</TableHead>
+              <TableHead className="text-right">Date and Time</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
           {decisions.length === 0 ? (
             <TableRow key="empty-row">
               <TableCell colSpan={3} className="text-center py-4 text-muted-foreground">
@@ -85,7 +104,12 @@ export function DecisionLog() {
 
               return (
                 <TableRow key={key}>
-                  <TableCell className="font-bold text-primary">{details.action}</TableCell>
+                  <TableCell
+                    className="font-bold text-primary cursor-pointer hover:underline"
+                    onClick={() => handleActionClick(d.txHash)}
+                  >
+                    {details.action}
+                  </TableCell>
                   <TableCell>{details.amount}</TableCell>
                   <TableCell className="text-right text-muted-foreground text-xs">
                     {new Date(d.decidedAt).toLocaleString()}
@@ -96,6 +120,7 @@ export function DecisionLog() {
           )}
         </TableBody>
       </Table>
+      </div>
     </div>
   );
 }

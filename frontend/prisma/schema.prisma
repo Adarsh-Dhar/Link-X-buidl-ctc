@@ -307,3 +307,30 @@ model Transaction {
   @@index([status, createdAt])
   @@index([createdAt])
 }
+
+// --------------------------------------------------------
+// 10. NODE PURCHASE TRANSACTIONS (x402 node buy ledger)
+// --------------------------------------------------------
+model NodePurchaseTransaction {
+  id String @id @default(uuid())
+
+  // Canonical on-chain transaction identity
+  txHash String @unique
+
+  // Required purchase fields
+  nodeName  String
+  pricePaid Float
+  timestamp DateTime @default(now())
+
+  // Optional context
+  nodeId    String?
+  status    String   @default("CONFIRMED")
+  toAddress String?
+  metadata  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nodeName, timestamp])
+  @@index([timestamp])
+}
