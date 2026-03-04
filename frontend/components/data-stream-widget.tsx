@@ -46,7 +46,7 @@ export function DataStreamWidget() {
   };
 
   return (
-    <div className="rounded-md border">
+    <div className="w-full border border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 rounded-lg">
       <div className="max-h-[400px] overflow-y-auto">
         <Table>
           <TableHeader className="sticky top-0 bg-background z-10">

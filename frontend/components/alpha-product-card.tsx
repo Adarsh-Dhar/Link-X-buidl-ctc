@@ -78,16 +78,6 @@ export default function AlphaProductCard({ product, whitelisted, onToggleWhiteli
         >
           {whitelisted ? "Blacklist" : "Whitelist"}
         </Button>
-        <Button
-          variant="secondary"
-          className="px-4 py-2 rounded-lg text-sm font-medium"
-          onClick={e => {
-            e.stopPropagation();
-            router.push(`/market/${product.id}`);
-          }}
-        >
-          Details
-        </Button>
       </div>
     </div>
   );

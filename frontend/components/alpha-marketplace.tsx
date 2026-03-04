@@ -149,9 +149,7 @@ export default function AlphaMarketplace() {
                   description: node.description,
                   price: node.price?.toString() || "0",
                   category: node.category,
-                  isPurchased: node.isPurchased,
                   provider: node.provider,
-                  status: node.status,
                   bullish: node.bullish,
                 }}
                 whitelisted={!!node.whitelisted}

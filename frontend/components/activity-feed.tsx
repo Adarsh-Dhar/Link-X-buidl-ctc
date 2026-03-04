@@ -16,32 +16,143 @@ interface Activity {
   icon: string;
 }
 
-export function ActivityFeed() {
+interface ChartPoint {
+  time: string;
+  value: number;
+}
+
+interface ActivityFeedProps {
+  chartData?: ChartPoint[];
+}
+
+interface TimeWindowSnapshot {
+  value: number;
+  timestamp: number;
+}
+
+export function ActivityFeed({ chartData = [] }: ActivityFeedProps) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [valueOneMinAgo, setValueOneMinAgo] = useState<TimeWindowSnapshot | null>(null);
+  const [valueOneHourAgo, setValueOneHourAgo] = useState<TimeWindowSnapshot | null>(null);
+  const [valueOneDayAgo, setValueOneDayAgo] = useState<TimeWindowSnapshot | null>(null);
+
+  const savePortfolioChangeEvent = async (current: number, previous: number, percentageChange: number, timeWindow: string) => {
+    try {
+      const response = await fetch('/api/activity/portfolio-change', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          currentValue: current,
+          previousValue: previous,
+          percentageChange,
+          timeWindow,
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      if (!response.ok) {
+        console.error('Failed to save portfolio change event');
+      } else {
+        console.log(`💾 Portfolio change event (${timeWindow}) saved to database: ${Math.abs(percentageChange).toFixed(2)}%`);
+      }
+    } catch (error) {
+      console.error('Error saving portfolio change:', error);
+    }
+  };
 
   useEffect(() => {
-    async function fetchActivity() {
-      try {
-        const res = await fetch("/api/activity/recent");
-        if (res.ok) {
-          const data = await res.json();
-          setActivities(data.activities.map((a: any) => ({
-            ...a,
-            timestamp: new Date(a.timestamp),
-          })));
-        }
-      } catch (error) {
-        console.error("Failed to fetch activity", error);
-      } finally {
-        setLoading(false);
-      }
+    // Monitor portfolio value changes from chart data
+    if (chartData.length < 1) {
+      setLoading(false);
+      return;
     }
 
-    fetchActivity();
-    const interval = setInterval(fetchActivity, 10000); // Poll every 10s
-    return () => clearInterval(interval);
-  }, []);
+    const now = Date.now();
+    const currentValue = chartData[chartData.length - 1].value;
+
+    // Initialize time windows if not set
+    if (valueOneMinAgo === null) {
+      setValueOneMinAgo({ value: currentValue, timestamp: now });
+    }
+    if (valueOneHourAgo === null) {
+      setValueOneHourAgo({ value: currentValue, timestamp: now });
+    }
+    if (valueOneDayAgo === null) {
+      setValueOneDayAgo({ value: currentValue, timestamp: now });
+    }
+
+    const ONE_MINUTE = 60 * 1000;
+    const ONE_HOUR = 60 * 60 * 1000;
+    const ONE_DAY = 24 * 60 * 60 * 1000;
+
+    // Check and update 1-minute window (>0.5% threshold)
+    if (valueOneMinAgo && now - valueOneMinAgo.timestamp >= ONE_MINUTE) {
+      const changePercent = ((currentValue - valueOneMinAgo.value) / valueOneMinAgo.value) * 100;
+      if (Math.abs(changePercent) > 0.5) {
+        const newActivity: Activity = {
+          id: `portfolio-1min-${Date.now()}`,
+          type: 'price_movement',
+          title: changePercent > 0 ? '📈 Portfolio Increased (1 min)' : '📉 Portfolio Decreased (1 min)',
+          description: `Portfolio changed by ${Math.abs(changePercent).toFixed(2)}% in the last minute`,
+          value: changePercent,
+          isPositive: changePercent > 0,
+          timestamp: new Date(),
+          icon: changePercent > 0 ? 'trend-up' : 'trend-down',
+        };
+        
+        setActivities((prev) => [newActivity, ...prev].slice(0, 10));
+        savePortfolioChangeEvent(currentValue, valueOneMinAgo.value, changePercent, '1-minute');
+      }
+      setValueOneMinAgo({ value: currentValue, timestamp: now });
+    }
+
+    // Check and update 1-hour window (>1% threshold)
+    if (valueOneHourAgo && now - valueOneHourAgo.timestamp >= ONE_HOUR) {
+      const changePercent = ((currentValue - valueOneHourAgo.value) / valueOneHourAgo.value) * 100;
+      if (Math.abs(changePercent) > 1) {
+        const newActivity: Activity = {
+          id: `portfolio-1hour-${Date.now()}`,
+          type: 'price_movement',
+          title: changePercent > 0 ? '📈 Portfolio Increased (1 hr)' : '📉 Portfolio Decreased (1 hr)',
+          description: `Portfolio changed by ${Math.abs(changePercent).toFixed(2)}% in the last hour`,
+          value: changePercent,
+          isPositive: changePercent > 0,
+          timestamp: new Date(),
+          icon: changePercent > 0 ? 'trend-up' : 'trend-down',
+        };
+        
+        setActivities((prev) => [newActivity, ...prev].slice(0, 10));
+        savePortfolioChangeEvent(currentValue, valueOneHourAgo.value, changePercent, '1-hour');
+      }
+      setValueOneHourAgo({ value: currentValue, timestamp: now });
+    }
+
+    // Check and update 1-day window (>2% threshold)
+    if (valueOneDayAgo && now - valueOneDayAgo.timestamp >= ONE_DAY) {
+      const changePercent = ((currentValue - valueOneDayAgo.value) / valueOneDayAgo.value) * 100;
+      if (Math.abs(changePercent) > 2) {
+        const newActivity: Activity = {
+          id: `portfolio-1day-${Date.now()}`,
+          type: 'price_movement',
+          title: changePercent > 0 ? '📈 Portfolio Increased (1 day)' : '📉 Portfolio Decreased (1 day)',
+          description: `Portfolio changed by ${Math.abs(changePercent).toFixed(2)}% in the last day`,
+          value: changePercent,
+          isPositive: changePercent > 0,
+          timestamp: new Date(),
+          icon: changePercent > 0 ? 'trend-up' : 'trend-down',
+        };
+        
+        setActivities((prev) => [newActivity, ...prev].slice(0, 10));
+        savePortfolioChangeEvent(currentValue, valueOneDayAgo.value, changePercent, '1-day');
+      }
+      setValueOneDayAgo({ value: currentValue, timestamp: now });
+    }
+
+    setLoading(false);
+  }, [chartData, valueOneMinAgo, valueOneHourAgo, valueOneDayAgo]);
 
   const getIcon = (activity: Activity) => {
     switch (activity.icon) {
@@ -81,25 +192,30 @@ export function ActivityFeed() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {activities.map((activity) => (
-        <div key={activity.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-zinc-900/50 transition">
+        <div 
+          key={activity.id} 
+          className={`flex items-center gap-3 p-4 rounded-lg glass glow-primary transition-all border ${
+            activity.isPositive ? "border-green-500/30 hover:border-green-500/50" : "border-red-500/30 hover:border-red-500/50"
+          } hover:shadow-lg cursor-default`}
+        >
           <div className="flex-shrink-0">
             {getIcon(activity)}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-zinc-100 truncate">
+            <p className="text-sm font-semibold text-foreground truncate">
               {activity.title}
             </p>
-            <p className="text-xs text-zinc-400 truncate">
+            <p className="text-xs text-muted-foreground truncate">
               {activity.description}
             </p>
           </div>
           <div className="flex-shrink-0 text-right">
-            <p className={`text-sm font-medium ${activity.isPositive ? "text-green-500" : "text-red-500"}`}>
-              {activity.isPositive ? "+" : ""}{(activity.value ?? 0).toFixed(2)}
+            <p className={`text-sm font-bold ${activity.isPositive ? "text-green-500" : "text-red-500"}`}>
+              {activity.isPositive ? "+" : ""}{(activity.value ?? 0).toFixed(2)}%
             </p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted-foreground">
               {activity.timestamp.toLocaleTimeString()}
             </p>
           </div>

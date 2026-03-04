@@ -77,6 +77,8 @@ export default function TradingDashboard() {
       if (metricsRes.ok) {
         const metricsData = await metricsRes.json()
         setMetrics(metricsData)
+        // Log the latest portfolio value
+        console.log("Latest Portfolio Value (P&L):", metricsData.cumulative_pnl)
       }
     } catch (error) {
       // eslint-disable-next-line no-console
