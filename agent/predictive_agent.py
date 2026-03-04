@@ -140,7 +140,8 @@ class PredictiveAgent:
                         if purchase:
                             signal = purchase.get('signal')
                             purchased_intel[node_key] = signal
-                            self.state_db.record_node_purchase(node_key, float(matched.get('price', 1.0) or 1.0))
+                            # Note: purchase is already recorded via transaction_logger.log_x402_payment()
+                            # in data_consumer.fetch_node_data() which pushes to /api/transactions/ingest
                             self.short_term_memory[f"last_buy_{node_key}"] = time.time()
                             tx_hash = purchase.get('tx_hash')
                             if tx_hash:

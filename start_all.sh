@@ -137,11 +137,8 @@ echo "🗄️  Setting up Database..."
 cd "$SCRIPT_DIR/frontend"
 DB_PATH="$SCRIPT_DIR/agent/agent_state.db"
 export DATABASE_URL="file:$DB_PATH"
-# Clean start: delete old database files
-echo "   🗑️  Removing old database files..."
-rm -f "$DB_PATH" "$DB_PATH-journal" 2>/dev/null || true
+# Ensure schema is up to date (transactions recorded automatically as they happen)
 npx prisma db push --accept-data-loss
-npx prisma db seed
 
 
 
