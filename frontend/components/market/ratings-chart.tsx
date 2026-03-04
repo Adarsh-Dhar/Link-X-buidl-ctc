@@ -8,7 +8,7 @@ export default function RatingsChart({ ratings }: { ratings: { time: string, rat
     if (active && payload && payload.length) {
       const hoveredAverage = Number(payload[0].value).toFixed(2);
       return (
-        <div className="bg-gray-800 border border-gray-700 p-3 rounded shadow-lg">
+        <div className="bg-card border border-border p-3 rounded shadow-lg">
           <p className="text-white text-sm font-medium">Time: {payload[0].payload.time}</p>
           <p className="text-emerald-400 text-lg font-bold">Average Score: {hoveredAverage}/10</p>
         </div>

@@ -41,9 +41,9 @@ export default function LiveTerminal() {
   }, [logs]);
 
   return (
-    <div className="flex flex-col h-full bg-black border border-gray-800 rounded-lg font-mono text-xs shadow-2xl">
+    <div className="flex flex-col h-full bg-background border border-border rounded-lg font-mono text-xs shadow-2xl">
       {/* Header */}
-      <div className="flex items-center px-4 py-2 bg-gray-900 border-b border-gray-800">
+      <div className="flex items-center px-4 py-2 bg-card border-b border-border">
         <Terminal className="w-4 h-4 text-green-500 mr-2" />
         <span className="text-gray-400">Agent Terminal (Live)</span>
         <div className="ml-auto flex items-center space-x-2">

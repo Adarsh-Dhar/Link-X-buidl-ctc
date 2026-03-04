@@ -12,7 +12,6 @@ interface ChartPoint {
   usdcBalance?: number;
 }
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Activity, ArrowUpRight, DollarSign, Wallet, Brain, BarChart3 } from "lucide-react";
 import StatCard from "./stat-card";
 import { ActivityFeed } from "./activity-feed";
@@ -82,16 +81,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="analytics">Analytics</TabsTrigger>
-          <TabsTrigger value="reports">Reports</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-4">
-          {/* STATS GRID */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-4">
+        {/* STATS GRID */}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Wallet Balance"
                value={`${stats.wctcBalance.toFixed(4)} WCTC • ${stats.usdcBalance.toFixed(2)} USDC`}
@@ -138,6 +130,7 @@ export default function Dashboard() {
                           tickLine={false}
                           axisLine={false}
                           tickFormatter={(value) => `$${value}`}
+                          domain={['auto', 'auto']}
                         />
                         <Tooltip 
                           contentStyle={{ backgroundColor: "#111", border: "1px solid #333" }}
@@ -165,13 +158,12 @@ export default function Dashboard() {
               <CardHeader>
                 <CardTitle>Recent Activity</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="h-[350px] overflow-y-auto">
                 <ActivityFeed />
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-      </Tabs>
+      </div>
     </div>
   );
 }

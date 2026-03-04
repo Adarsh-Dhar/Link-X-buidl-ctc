@@ -12,10 +12,10 @@ export default function DashboardPage() {
         <TradingView />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
-        <div className="bg-zinc-900 border border-zinc-700 rounded-lg shadow p-6 text-zinc-100 [&>*]:bg-transparent">
+        <div className="bg-card border border-border rounded-lg shadow p-6 text-foreground [&>*]:bg-transparent">
           <DataStreamWidget />
         </div>
-        <div className="bg-zinc-900 border border-zinc-700 rounded-lg shadow p-6 text-zinc-100 [&>*]:bg-transparent">
+        <div className="bg-card border border-border rounded-lg shadow p-6 text-foreground [&>*]:bg-transparent">
           <DecisionLog />
         </div>
       </div>

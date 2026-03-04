@@ -158,7 +158,7 @@ export default function NodeRegisterPage() {
 				</form>
 
 				{result && (
-					<div className="mt-6 rounded-xl border border-slate-700/60 bg-slate-900/70 p-5">
+						<div className="mt-6 rounded-xl border border-border bg-card/50 p-5">
 						{"success" in result ? (
 							<div className="text-emerald-300">
 								✅ {result.message}. Node ID: <span className="font-mono">{result.nodeId}</span>
@@ -197,7 +197,7 @@ function Field({
 				value={value}
 				onChange={onChange}
 				placeholder={placeholder}
-				className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 outline-none ring-emerald-500/40 focus:ring"
+				className="rounded-lg border border-border bg-card/50 px-3 py-2 text-foreground outline-none ring-primary/40 focus:ring"
 			/>
 		</label>
 	);
@@ -222,7 +222,7 @@ function TextArea({
 				onChange={onChange}
 				placeholder={placeholder}
 				rows={4}
-				className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 outline-none ring-emerald-500/40 focus:ring"
+				className="rounded-lg border border-border bg-card/50 px-3 py-2 text-foreground outline-none ring-primary/40 focus:ring"
 			/>
 		</label>
 	);
