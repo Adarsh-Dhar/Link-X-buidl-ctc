@@ -299,6 +299,16 @@
       "node_name": "Market Microstructure & Execution",
       "data_type": "Technical",
       "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-04T23:00:43.271416",
+      "tx_hash": "0x5deb753fd846f4eddd0eebbd670ed70ac7827e30c6e107427eef08f23ae48822",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "f52ea32a-7e7b-49d8-bdc4-30d94be5eb53",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
     }
   ],
   "swaps": [
@@ -938,6 +948,46 @@
       "token_in": "USDC",
       "token_out": "WCTC",
       "amount_in": 908.4251959695,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T22:53:43.622952",
+      "tx_hash": "0x01b9bb589400a18bfad47a39b71ceee013f3572677429efd16d18539cad7e9b4",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 637.6670198910001,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T23:01:13.887050",
+      "tx_hash": "0x82cd2bed00c75b6f25af67986a78da29b89d05638a425f9cadb0069c6fa994fc",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 834.8212030455002,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T23:02:28.745252",
+      "tx_hash": "0xa03dde94cb055757d45ce63b9b5213cec1038439da12aa3136bd59626e336f56",
+      "token_in": "WCTC",
+      "token_out": "USDC",
+      "amount_in": 3959.8139023240287,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T23:03:44.011416",
+      "tx_hash": "0x9e76ca7d7b80f3a754e5a1029a3410058ec3caaf6aaad6178693913bd5150663",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 18008.2215586845,
       "amount_out": 0.0,
       "price_impact": null,
       "status": "CONFIRMED"

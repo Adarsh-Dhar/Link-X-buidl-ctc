@@ -30,6 +30,7 @@ class PredictiveAgent:
         self.current_position = "NEUTRAL"
         self.last_trade_confidence = 0.0
         self.last_trade_time = 0.0
+        self.last_trade_price = 0.0  # 🧠 EXPERT: Track price at last trade for delta calculation
         self.risk_threshold = 0.05
         self.forced_bias = None
         self.data_cache = {} # Stores: { "NodeName": {"data": "...", "timestamp": 12345} }
@@ -40,6 +41,9 @@ class PredictiveAgent:
         # Continuous trading mode: keep executing while bias remains directional
         self.continuous_trading = os.getenv("CONTINUOUS_TRADING", "true").lower() in ("1", "true", "yes")
         self.min_trade_interval_sec = int(os.getenv("MIN_TRADE_INTERVAL_SEC", "10"))
+        # 🧠 EXPERT MODE: Intelligence caching & spending controls
+        self.intel_expiry_sec = int(os.getenv("INTEL_EXPIRY_SECONDS", "300"))  # 5 min default
+        self.max_intel_spend_per_cycle = float(os.getenv("MAX_INTEL_SPEND_USDC", "1.0"))  # Max 1 USDC per cycle
 
     def check_for_overrides(self):
         """Checks for overrides using ABSOLUTE paths."""
@@ -73,9 +77,14 @@ class PredictiveAgent:
             price_col = 'close'
         else:
             price_col = 'price'
+        # 🧠 EXPERT: Calculate volatility for adaptive node selection
+        current_price = float(df[price_col].iloc[-1])
+        price_change = float(df[price_col].iloc[-1] - df[price_col].iloc[-5])
+        volatility = abs(price_change / current_price) if current_price > 0 else 0
         initial_snapshot = {
-            "current_price": float(df[price_col].iloc[-1]),
-            "price_change": float(df[price_col].iloc[-1] - df[price_col].iloc[-5]),
+            "current_price": current_price,
+            "price_change": price_change,
+            "volatility": volatility,
             "agent_performance": self.state_db.get_performance_context(),
             "suggested_bias": self.forced_bias if self.forced_bias else "NONE"
         }
@@ -98,6 +107,7 @@ class PredictiveAgent:
             requested_nodes = list(dict.fromkeys(requested_nodes))
             print(f"   📋 [Scout] Requested nodes: {requested_nodes}")
             if requested_nodes:
+                cycle_spend = 0.0  # 🧠 EXPERT: Track spending per cycle
                 for node in requested_nodes:
                     requested_name = str(node).strip()
                     requested_lower = requested_name.lower()
@@ -125,24 +135,52 @@ class PredictiveAgent:
                         print(f"   ⚠️  [Procurement] Requested node not found in catalog: {requested_name}")
                         continue
 
+                    # 🧠 EXPERT: Adaptive node selection - skip microstructure in low volatility
+                    if "microstructure" in requested_lower and initial_snapshot.get('volatility', 0) < 0.001:
+                        print(f"   ⏭️  [Skip] {requested_name}: Volatility too low ({initial_snapshot['volatility']:.4f}) to justify microstructure cost")
+                        continue
+
                     node_id = matched.get('id') or matched.get('title')
                     node_title = matched.get('title') or requested_name
                     node_key = node_title
-                    last_buy_time = self.short_term_memory.get(f"last_buy_{node_key}", 0)
+                    node_cost = float(matched.get('price', 0.25))  # Assume 0.25 USDC if not specified
+                    
+                    # 🧠 EXPERT: Check spending cap
+                    if cycle_spend + node_cost > self.max_intel_spend_per_cycle:
+                        print(f"   💰 [Budget Cap] Skipping {node_key}: Would exceed max spend ({self.max_intel_spend_per_cycle} USDC)")
+                        continue
 
-                    if time.time() - last_buy_time < 300:
-                        print(f"   ♻️  [Cache] Reusing fresh report from {node_key}")
+                    last_buy_time = self.short_term_memory.get(f"last_buy_{node_key}", 0)
+                    cached_data = self.short_term_memory.get(f"data_{node_key}")
+                    cached_price = self.short_term_memory.get(f"price_at_{node_key}", 0)
+                    now = time.time()
+                    age = now - last_buy_time
+
+                    # 🧠 EXPERT: Smart cache invalidation - override expiry on high price moves
+                    price_delta = abs(current_price - cached_price) / cached_price if cached_price > 0 else 1.0
+                    cache_valid = age < self.intel_expiry_sec and price_delta < 0.05  # Invalidate if >5% price move
+
+                    if cached_data and cache_valid:
+                        freshness = self.intel_expiry_sec - age
+                        print(f"   ♻️  [Cache Hit] {node_key} (fresh for {freshness:.0f}s, price stable)")
+                        purchased_intel[node_title] = cached_data
                     else:
-                        print(f"   💳 [Procurement] Buying intelligence from {node_key}")
+                        if cached_data and not cache_valid:
+                            print(f"   🔥 [Cache Invalidated] {node_key}: Price moved {price_delta:.1%} since last buy")
+                        print(f"   💳 [Procurement] Buying intelligence from {node_id}")
 
                         # Real x402 purchase path
                         purchase = await self.analyst.purchase_single_node(node_id)
+                        cycle_spend += node_cost
                         if purchase:
                             signal = purchase.get('signal')
                             purchased_intel[node_key] = signal
                             # Note: purchase is already recorded via transaction_logger.log_x402_payment()
                             # in data_consumer.fetch_node_data() which pushes to /api/transactions/ingest
-                            self.short_term_memory[f"last_buy_{node_key}"] = time.time()
+                            # 🧠 EXPERT: Store data, timestamp, and price for smart cache invalidation
+                            self.short_term_memory[f"last_buy_{node_key}"] = now
+                            self.short_term_memory[f"data_{node_key}"] = signal
+                            self.short_term_memory[f"price_at_{node_key}"] = current_price
                             tx_hash = purchase.get('tx_hash')
                             if tx_hash:
                                 print(f"      🧾 [x402 TX] {tx_hash} | Node: {node_key}")
@@ -157,7 +195,9 @@ class PredictiveAgent:
         # PURE MARKET DATA: Only pass price data to strategist (no sentiment, no forced bias)
         pure_market_context = {
             "current_price": initial_snapshot["current_price"],
-            "price_change": initial_snapshot["price_change"]
+            "price_change": initial_snapshot["price_change"],
+            "current_position": self.current_position,  # 🧠 EXPERT: Share existing exposure
+            "last_confidence": self.last_trade_confidence  # 🧠 EXPERT: Share conviction level
         }
         print("   🧠 [Strategist] Analyzing pure market data...")
         decision = await self.strategist.get_strategy(pure_market_context, {})
@@ -166,22 +206,46 @@ class PredictiveAgent:
         print(f"   📊 [Strategist] Decision: {bias} (confidence: {conf:.2f})")
         should_trade = False
         now_ts = time.time()
+        price_at_decision = initial_snapshot["current_price"]
+        
         # Trade on position change by default
         if bias != self.current_position:
             should_trade = True
-            print(f"   🔄 [Position Change] {self.current_position} -> {bias}")
-        # Optional continuous re-entry while directional bias persists
+            print(f"   🔄 [Trend Flip] {self.current_position} -> {bias}")
+        # 🧠 EXPERT: Conviction-based re-entry with confidence and price delta checks
         elif (
             self.continuous_trading
             and bias in ("LONG", "SHORT")
-            and (now_ts - self.last_trade_time) >= self.min_trade_interval_sec
+            and bias == self.current_position
         ):
-            should_trade = True
-            print(
-                f"   🔁 [Re-Entry] {bias} persists | "
-                f"elapsed={int(now_ts - self.last_trade_time)}s "
-                f"(min={self.min_trade_interval_sec}s)"
-            )
+            # Calculate conviction deltas
+            conf_delta = conf - self.last_trade_confidence
+            price_delta = abs(price_at_decision - self.last_trade_price) / self.last_trade_price if self.last_trade_price > 0 else 0
+            time_elapsed = now_ts - self.last_trade_time
+            
+            # 🧠 EXPERT RULE 1: Urgent high-conviction trades bypass time gate
+            if conf >= 0.9 and conf_delta > 0.15:
+                should_trade = True
+                print(f"   ⚡ [Urgent] High conviction spike: {conf:.2f} (Δ{conf_delta:+.2f}) - bypassing time gate")
+            # 🧠 EXPERT RULE 2: Only scale in if confidence jumped >20% OR price moved >1%
+            elif time_elapsed >= self.min_trade_interval_sec:
+                if conf_delta > 0.20 or price_delta > 0.01:
+                    should_trade = True
+                    print(
+                        f"   📈 [Scale In] Conviction increased | "
+                        f"ConfΔ={conf_delta:+.2f}, PriceΔ={price_delta:+.2%}, "
+                        f"elapsed={int(time_elapsed)}s"
+                    )
+                else:
+                    print(
+                        f"   ⏳ [Hold] Signal stable - insufficient conviction change | "
+                        f"ConfΔ={conf_delta:+.2f} (need >0.20), PriceΔ={price_delta:+.2%} (need >1%)"
+                    )
+            else:
+                print(
+                    f"   ⏳ [Cooling] Time gate active: {int(time_elapsed)}s / {self.min_trade_interval_sec}s | "
+                    f"ConfΔ={conf_delta:+.2f}, PriceΔ={price_delta:+.2%}"
+                )
         else:
             print(f"   ⏳ [Hold] Maintaining {self.current_position} position")
         if should_trade:
@@ -192,6 +256,7 @@ class PredictiveAgent:
                     self.current_position = bias
                     self.last_trade_confidence = conf
                     self.last_trade_time = time.time()
+                    self.last_trade_price = price_at_decision  # 🧠 EXPERT: Track price for next cycle's delta
                     # NEW: Log to DB so it shows in 'Decision Log'
                     trade_size = 0  # Default fallback
                     if bias == "LONG":

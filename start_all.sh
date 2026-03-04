@@ -163,21 +163,6 @@ else
         echo "   ⚠️  Backend API already running on port 8080. Skipping start."
 fi
 
-# 6b. Start Autonomous Trading Agent
-echo "🤖 Starting Autonomous Trading Agent..."
-if [ -n "$AGENT_PY" ] && "$AGENT_PY" -c "import web3" 2>/dev/null; then
-    "$AGENT_PY" -m agent.main > "$AGENT_LOG" 2>&1 &
-        AGENT_PID=$!
-        echo "   ✅ Trading Agent started (PID: $AGENT_PID)"
-    echo "      📝 Log: tail -f $AGENT_LOG"
-        sleep 3
-else
-        echo "   ❌ Agent not started: web3 missing in both agent/venv and .venv"
-        echo "      Try: source .venv/bin/activate && pip install web3"
-fi
-
-
-
 # 7. Ensure Liquidity and Funds
 cd "$SCRIPT_DIR/contract"
 echo "� Auto-funding and liquidity setup..."
@@ -219,12 +204,37 @@ pnpm run dev > "$FRONTEND_LOG" 2>&1 &
 FRONTEND_PID=$!
 cd "$SCRIPT_DIR"
 echo "   ✅ Frontend PID: $FRONTEND_PID"
-echo "   ⏳ Waiting 15s for Frontend to boot..."
-sleep 15
+echo "   ⏳ Waiting for Frontend to be ready..."
 
+# 🧠 EXPERT: Health check loop instead of blind sleep
+FRONTEND_READY=0
+for i in {1..30}; do
+    if curl -s http://localhost:3600/api/nodes > /dev/null 2>&1; then
+        FRONTEND_READY=1
+        echo "   ✅ Frontend API responding (after ${i}s)"
+        break
+    fi
+    sleep 1
+done
 
+if [ $FRONTEND_READY -eq 0 ]; then
+    echo "   ⚠️  Frontend not responding after 30s, but continuing..."
+fi
 
 echo "✅ Frontend Online on http://localhost:3600"
+
+# 🧠 EXPERT: Start agent AFTER frontend is confirmed ready
+echo "🤖 Starting Autonomous Trading Agent..."
+if [ -n "$AGENT_PY" ] && "$AGENT_PY" -c "import web3" 2>/dev/null; then
+    "$AGENT_PY" -m agent.main > "$AGENT_LOG" 2>&1 &
+    AGENT_PID=$!
+    echo "   ✅ Trading Agent started (PID: $AGENT_PID)"
+    echo "      📝 Log: tail -f $AGENT_LOG"
+    sleep 3
+else
+    echo "   ❌ Agent not started: web3 missing in both agent/venv and .venv"
+    echo "      Try: source .venv/bin/activate && pip install web3"
+fi
 
 # 9. Start Node Services (Sentiment, Macro, Microstructure)
 echo ""

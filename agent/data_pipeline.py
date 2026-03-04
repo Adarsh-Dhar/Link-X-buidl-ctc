@@ -98,26 +98,39 @@ class DataPipeline:
         
         print(f"[DataPipeline] Real purchase of node: {node_id}")
         
-        # Fetch node details from API (try both known endpoints)
+        # Fetch node details from API (try both known endpoints with exponential backoff)
         import asyncio
         try:
             nodes = None
             source_endpoint = None
-            for _ in range(6):
+            max_retries = 6
+            retry_delays = [1, 2, 3, 5, 8, 13]  # 🧠 EXPERT: Exponential backoff (Fibonacci-like)
+            first_attempt = True
+            
+            for attempt_idx in range(max_retries):
                 for endpoint in ["http://localhost:3600/api/nodes", self.nodes_api_url]:
                     try:
                         res = requests.get(endpoint, timeout=5)
                         if res.status_code == 200:
                             nodes = res.json()
                             source_endpoint = endpoint
+                            if attempt_idx > 0:  # Only log if retries were needed
+                                print(f"   ✅ [x402] Connected to node catalog on attempt {attempt_idx + 1}")
                             break
                         else:
-                            print(f"   ⚠️  [x402] Node catalog endpoint returned {res.status_code}: {endpoint}")
+                            if first_attempt:  # Only log status errors on first attempt
+                                print(f"   ⚠️  [x402] Node catalog endpoint returned {res.status_code}: {endpoint}")
                     except Exception as inner_e:
-                        print(f"   ⚠️  [x402] Node catalog endpoint failed: {endpoint} ({inner_e})")
+                        if first_attempt:
+                            print(f"   ⏳ [x402] Waiting for API to be ready... (attempt {attempt_idx + 1}/{max_retries})")
+                            first_attempt = False
+                        # Only log detailed errors on last attempt
+                        if attempt_idx == max_retries - 1:
+                            print(f"   ❌ [x402] Final attempt failed: {endpoint} ({inner_e})")
                 if nodes is not None:
                     break
-                await asyncio.sleep(5)
+                if attempt_idx < max_retries - 1:  # Don't sleep after last attempt
+                    await asyncio.sleep(retry_delays[attempt_idx])
 
             if nodes is None:
                 print("   ❌ [x402] Could not load node catalog from frontend API")
