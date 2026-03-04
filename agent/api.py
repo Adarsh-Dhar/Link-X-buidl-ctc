@@ -249,22 +249,6 @@ async def get_decision_log():
         traceback.print_exc()
         return []
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global agent_instance
-    print("\n⚡ [API] Booting...")
-    try:
-        agent_instance = IntelligentAgent()
-        if os.getenv("DISABLE_API_AUTONOMOUS_LOOP", "1").lower() in ("1", "true", "yes"):
-            print("ℹ️ [API] Autonomous loop disabled in API process (managed by standalone agent.main).")
-        else:
-            t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 60), daemon=True)
-            t.start()
-            print("✅ [API] Autonomous Loop Started.")
-    except Exception as e:
-        print(f"❌ [API] Error: {e}")
-    yield
-
 # Expose optimization graph data for dashboard
 @app.get("/optimization-graph")
 async def optimization_graph(
@@ -278,35 +262,6 @@ async def optimization_graph(
     # Use optimizer to get graph data for the situation
     graph_data = agent.get_optimization_graph_data(all_nodes, situation)
     return {"graph": graph_data, "situation": situation, "mode": mode}
-from fastapi import FastAPI, Query
-from contextlib import asynccontextmanager
-import threading
-import os
-import sys
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from agent.main import IntelligentAgent
-from agent.predictive_agent import PredictiveAgent
-from agent.autonomous_loop import run_autonomous_loop
-
-agent_instance = None
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global agent_instance
-    print("\n⚡ [API] Booting...")
-    try:
-        agent_instance = IntelligentAgent()
-        if os.getenv("DISABLE_API_AUTONOMOUS_LOOP", "1").lower() in ("1", "true", "yes"):
-            print("ℹ️ [API] Autonomous loop disabled in API process (managed by standalone agent.main).")
-        else:
-            t = threading.Thread(target=run_autonomous_loop, args=(agent_instance, 60), daemon=True)
-            t.start()
-            print("✅ [API] Autonomous Loop Started.")
-    except Exception as e:
-        print(f"❌ [API] Error: {e}")
-    yield
-
 
 # Expose cost-accuracy graph for dashboard
 @app.get("/cost-accuracy-graph")

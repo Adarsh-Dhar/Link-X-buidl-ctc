@@ -7,8 +7,8 @@ cd "$SCRIPT_DIR"
 export AGENT_MODE="BALANCED"     # Options: ACCURATE, ECONOMY, BALANCED
 export AGENT_MIN_ACCURACY=10   # Equivalent to minScore/threshold
 export AGENT_MAX_COST=0.4     # Max USDC to spend per cycle
-export AGENT_LOOP_INTERVAL_SEC=10   # Continuous cycles
-export AI_CALL_GAP_SEC=0            # Disable model call gap pacing
+export AGENT_LOOP_INTERVAL_SEC=30   # 30 seconds for faster cycles
+export AI_CALL_GAP_SEC=30            # 30 second gap between AI calls to prevent burst rate limiting
 export CONTINUOUS_TRADING=true      # ENABLED: Allow same-direction re-entry when signal persists
 export MIN_TRADE_INTERVAL_SEC=10    # Min seconds between consecutive same-direction swaps
 
@@ -70,6 +70,9 @@ pkill -f "[Pp]ython.*agent.main" 2>/dev/null || true
 pkill -f "agent.main" 2>/dev/null || true
 pkill -f "[Uu]vicorn.*agent.api:app" 2>/dev/null || true
 rm -f /tmp/linkx_agent_autonomous_loop.lock 2>/dev/null || true
+pkill -f "tail.*agent.log" 2>/dev/null || true
+pkill -f "tail.*backend_api.log" 2>/dev/null || true
+pkill -f "tail.*frontend.log" 2>/dev/null || true
 pkill -f "node.*server"
 pkill -f "node.*provider.js"
 pkill -f "node.*registry.js"

@@ -96,8 +96,11 @@ class AlphaStrategist:
             response = await self._generate_content(scout_prompt)
             return json.loads(response)
         except Exception as e:
+            if "429" in str(e) or "Too Many Requests" in str(e):
+                print(f"   ⏳ [Scout] Rate limited. Skipping AI node selection this cycle.")
+                return {"nodes_to_buy": [], "reasoning": "Rate limited - conservative fallback"}
             print(f"   ❌ Scout Error: {e}")
-            raise  # No fallback - show raw error
+            raise
 
     async def get_strategy(self, market_data, memory):
         # No fallback - AI must be available

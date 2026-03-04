@@ -84,8 +84,12 @@ def run_autonomous_loop(agent, interval_sec=None):
 
         except Exception as e:
             import traceback
-            print(f"   ❌ [AutonomousLoop Error] {e}")
-            traceback.print_exc()
+            error_str = str(e)
+            if "429" in error_str or "Too Many Requests" in error_str:
+                print(f"   ⏳ [AutonomousLoop] Rate limited. Waiting {interval_sec}s before retry...")
+            else:
+                print(f"   ❌ [AutonomousLoop Error] {e}")
+                traceback.print_exc()
 
         time.sleep(interval_sec)
 
