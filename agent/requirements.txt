@@ -7,7 +7,7 @@ numpy
 pandas
 scikit-learn
 aiohttp
-# GitHub Models uses OpenAI-compatible SDK
+# Optional OpenAI-compatible SDK (not required for Groq HTTP integration)
 openai>=1.0.0
 requests==2.32.4
 web3

@@ -94,6 +94,8 @@ class PredictiveAgent:
             print("   🔎 [Scout] Assessing microstructure node catalog...")
             procurement = await self.strategist.assess_data_needs(initial_snapshot, microstructure_catalog)
             requested_nodes = procurement.get('nodes_to_buy', [])
+            # Deduplicate nodes (AI may return same node multiple times)
+            requested_nodes = list(dict.fromkeys(requested_nodes))
             print(f"   📋 [Scout] Requested nodes: {requested_nodes}")
             if requested_nodes:
                 for node in requested_nodes:

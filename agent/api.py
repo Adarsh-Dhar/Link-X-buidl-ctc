@@ -30,18 +30,12 @@ import sys
 
 
 
-# --- GitHub Models Client Setup ---
+# --- Groq Client Setup ---
 import os
 import httpx
-GITHUB_MODELS_API_KEY = os.getenv("GITHUB_MODELS_API_KEY")
-GITHUB_MODELS_ENDPOINT = os.getenv("GITHUB_MODELS_ENDPOINT")
-
-client = None
-if GITHUB_MODELS_API_KEY and GITHUB_MODELS_ENDPOINT:
-    import openai
-    openai.api_key = GITHUB_MODELS_API_KEY
-    openai.base_url = GITHUB_MODELS_ENDPOINT
-    client = openai
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_BASE_URL = (os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agent.main import IntelligentAgent
@@ -71,8 +65,9 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(status_router)
 agent_instance = None
 
-# --- INTENT PARSER USING GITHUB MODELS ---
+# --- INTENT PARSER USING GROQ ---
 import json
+import re
 def parse_human_intent(user_message: str):
     # --- Local fallback for simple commands ---
     msg = user_message.strip().lower()
@@ -97,21 +92,32 @@ Example: \"Change max cost to 0.4\" -> {\"action\": \"SET_LIMIT\", \"limit\": 0.
 Example: \"Don't spend more than 1.5 per trade\" -> {\"action\": \"SET_LIMIT\", \"limit\": 1.5}
 Return ONLY JSON.
     """
-    if not client:
-        return {"action": "IGNORE", "error": "GitHub Models client not configured"}
+    if not GROQ_API_KEY:
+        return {"action": "IGNORE", "error": "Groq client not configured (missing GROQ_API_KEY)"}
     try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}
-            ],
-            response_format={ "type": "json_object" },
-            max_tokens=2048,
-            temperature=0.2
+        response = httpx.post(
+            f"{GROQ_BASE_URL}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": GROQ_MODEL,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_message}
+                ],
+                "temperature": 0.2,
+                "max_tokens": 1024,
+            },
+            timeout=30,
         )
-        content = response.choices[0].message.content
-        return json.loads(content)
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        json_match = re.search(r'\{.*\}', content, re.DOTALL)
+        if json_match:
+            return json.loads(json_match.group(0))
+        return {"action": "IGNORE", "error": "Model response was not JSON", "raw": content}
     except Exception as e:
         return {"action": "IGNORE", "error": str(e)}
 
@@ -120,7 +126,7 @@ class ChatRequest(BaseModel):
     message: str
 
 
-# --- INTENT-DRIVEN CHAT ENDPOINT (GitHub Models) ---
+# --- INTENT-DRIVEN CHAT ENDPOINT (Groq) ---
 
 # --- GEMINI-LIKE INTENT-DRIVEN CHAT ENDPOINT ---
 @app.post("/agent/control/override")

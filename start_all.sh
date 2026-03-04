@@ -12,6 +12,25 @@ export AI_CALL_GAP_SEC=30            # 30 second gap between AI calls to prevent
 export CONTINUOUS_TRADING=true      # ENABLED: Allow same-direction re-entry when signal persists
 export MIN_TRADE_INTERVAL_SEC=10    # Min seconds between consecutive same-direction swaps
 
+# Load root .env so GROQ_* vars are available to subprocesses
+if [ -f "$SCRIPT_DIR/.env" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    source "$SCRIPT_DIR/.env"
+    set +a
+fi
+
+# Fail fast on missing Groq configuration (prevents silent idle behavior)
+if [ -z "${GROQ_API_KEY:-}" ]; then
+    echo "❌ GROQ_API_KEY is missing. Agent loop cannot start."
+    echo "   Add GROQ_API_KEY to $SCRIPT_DIR/.env, then rerun ./start_all.sh"
+    exit 1
+fi
+
+# Reasonable defaults for Groq config if omitted
+export GROQ_BASE_URL="${GROQ_BASE_URL:-https://api.groq.com/openai/v1}"
+export GROQ_MODEL="${GROQ_MODEL:-llama-3.1-8b-instant}"
+
 echo "🚀 STARTING ALPHA CONSUMER (EXPERT MODE)"
 echo "------------------------------------------------"
 
@@ -118,6 +137,9 @@ echo "🗄️  Setting up Database..."
 cd "$SCRIPT_DIR/frontend"
 DB_PATH="$SCRIPT_DIR/agent/agent_state.db"
 export DATABASE_URL="file:$DB_PATH"
+# Clean start: delete old database files
+echo "   🗑️  Removing old database files..."
+rm -f "$DB_PATH" "$DB_PATH-journal" 2>/dev/null || true
 npx prisma db push --accept-data-loss
 npx prisma db seed
 
@@ -236,13 +258,13 @@ else
     MICROSTRUCTURE_PID=""
 fi
 
-# Stream only agent trade/data activity in this terminal
+# Stream only agent trade/data activity in this terminal (excluding TX patterns to avoid duplication)
 start_agent_focus_stream() {
     local file="$1"
     touch "$file"
     (
-        tail -n 0 -F "$file" 2>/dev/null | awk '
-            /\[Scout\]|\[Procurement\]|Paid research fees|\[Strategist\]|\[Position Change\]|\[Scale In\]|\[Hold\]|\[Executing\]|\[TradingEngine\]|\[x402\]|\[x402 Feed\]|\[x402 TX\]|\[x402 Tx Hash\]|\[SWAP TX\]|Swap confirmation|Swap Confirmed|\bTx:\b|\bTX:\b|Hash: 0x|0x[0-9a-fA-F]{64}|429 Too Many Requests|Scout Error|Strategist Error|Traceback|Exception|Error|Failed|failed|revert|reverted|IndentationError/ {
+        tail -n 50 -F "$file" 2>/dev/null | awk '
+            /\[Scout\]|\[Procurement\]|Paid research fees|\[Strategist\]|\[Position Change\]|\[Scale In\]|\[Hold\]|\[Executing\]|\[TradingEngine\]|429 Too Many Requests|Scout Error|Strategist Error|Traceback|Exception|Error|Failed|failed|revert|reverted|IndentationError/ {
                 print "[AGENT] " $0;
                 fflush();
             }
@@ -251,14 +273,14 @@ start_agent_focus_stream() {
     LOG_TAIL_PIDS+=("$!")
 }
 
-# Stream only transaction-related lines (x402 + swaps + hashes)
+# Stream only transaction-related lines (x402 + swaps + hashes) - these should appear ONCE only
 start_tx_stream() {
     local file="$1"
     touch "$file"
     (
         tail -n 0 -F "$file" 2>/dev/null | awk '
-            /\[x402 TX\]|\[x402 Tx Hash\]|\[SWAP TX\]|Waiting for Swap confirmation|Swap Confirmed|\bTx:\s*0x|\bTX:\s*0x|Hash: 0x|Sent .* USDC .* Tx: 0x|0x[0-9a-fA-F]{64}/ {
-                print "[TX] " $0;
+            /\[x402\]|\[x402 TX\]|\[x402 Tx Hash\]|\[SWAP TX\]|Waiting for Swap confirmation|Swap Confirmed|\bTx:\s*0x|\bTX:\s*0x|Hash: 0x/ {
+                print $0;
                 fflush();
             }
         '

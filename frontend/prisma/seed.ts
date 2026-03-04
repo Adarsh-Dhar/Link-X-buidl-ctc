@@ -5,6 +5,7 @@ async function main() {
   console.log("🌱 Starting seed with schema-aligned Alpha Nodes...");
 
   // Clear existing data to avoid constraint errors (order matters due to foreign keys)
+  await prisma.trade.deleteMany();
   await prisma.tradeDecision.deleteMany();
   await prisma.logRating.deleteMany(); // Delete before NodePurchaseTransaction (has FK reference)
   await prisma.nodePurchaseTransaction.deleteMany();
@@ -65,26 +66,6 @@ async function main() {
     });
 
     console.log(`✅ Created node: ${node.title}`);
-
-    // Create historical NodePurchaseTransactions with nodeId relation
-    const historicalPurchases = Array.from({ length: 10 }).map((_, i) => ({
-      nodeId: node.id,
-      txHash: `0x${Math.random().toString(16).slice(2).padEnd(64, '0')}`,
-      nodeName: node.title,
-      pricePaid: node.price,
-      data: JSON.stringify({
-        signal: Math.random(),
-        source: node.title,
-      }),
-      fetchedAt: new Date(Date.now() - i * 3600000),
-      status: "CONFIRMED",
-    }));
-
-    await prisma.nodePurchaseTransaction.createMany({
-      data: historicalPurchases,
-    });
-
-    console.log(`   📊 Created 10 historical purchases for ${node.title}`);
   }
 
   console.log("\n📊 Seeding finished successfully!");

@@ -6,11 +6,11 @@ import json
 
 class AgentStateDB:
     def record_node_purchase(self, node_title, cost=1.0, wallet_address="0x0000000000000000000000000000000000000000"):
-        """Logs node purchase for the 'Data Stream' as an activity record."""
+        """Logs node purchase in NodePurchaseTransaction (creates new record, not update)."""
         import json
         from uuid import uuid4
         import time
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 conn = self._get_connection()
                 cursor = conn.cursor()
@@ -26,10 +26,23 @@ class AgentStateDB:
                 
                 node_id = node_row[0]
                 
-                # Update AlphaNode lastPurchaseTime
-                cursor.execute("UPDATE AlphaNode SET lastPurchaseTime = ? WHERE title = ?", (now, node_title))
+                # INSERT into NodePurchaseTransaction (creates new record each time)
+                cursor.execute("""
+                    INSERT INTO NodePurchaseTransaction (id, nodeId, nodeName, pricePaid, txHash, timestamp, createdAt, updatedAt, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    str(uuid4()),
+                    node_id,
+                    node_title,
+                    cost,
+                    f"0x{uuid4().hex}",
+                    now,
+                    now,
+                    now,
+                    "CONFIRMED"
+                ))
                 
-                # Insert into AgentActivity with required fields only, including id
+                # Also insert into AgentActivity for the activity log
                 cursor.execute("""
                     INSERT INTO AgentActivity (id, type, title, description, nodePrice, timestamp, metadata)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -40,15 +53,16 @@ class AgentStateDB:
                     f"Bought {node_title} intelligence",
                     cost,
                     now,
-                    json.dumps({"node": node_title, "cost": cost})
+                    json.dumps({"node": node_title, "cost": cost, "nodeId": node_id})
                 ))
                 conn.commit()
                 conn.close()
                 break
             except sqlite3.OperationalError as e:
-                if 'database is locked' in str(e) and attempt < 2:
-                    print(f"   ⚠️ [DB Locked] Retrying node purchase log...")
-                    time.sleep(0.2)
+                if 'database is locked' in str(e) and attempt < 4:
+                    wait_time = 0.5 * (attempt + 1)
+                    print(f"   ⚠️ [DB Locked] Attempt {attempt+1}/5. Retrying in {wait_time}s...")
+                    time.sleep(wait_time)
                     continue
                 print(f"   ❌ [DB Error] {e}")
                 break
@@ -63,32 +77,46 @@ class AgentStateDB:
         from uuid import uuid4
         from datetime import datetime
         import json
-        try:
-            conn = self._get_connection()
-            cursor = conn.cursor()
-            now = decided_at or (datetime.utcnow().isoformat(timespec='milliseconds') + 'Z')
-            # If context is a dictionary (structured), convert to JSON string
-            if isinstance(context, dict):
-                context_str = json.dumps(context)
-            else:
-                context_str = context
-            cursor.execute(
-                """
-                INSERT INTO TradeDecision (
-                    id, tradeId, context, decidedAt
-                ) VALUES (?, ?, ?, ?)
-                """,
-                (str(uuid4()), trade_id, context_str, now)
-            )
-            conn.commit()
-            conn.close()
-            print(f"   ✅ [DB] Trade decision recorded: {context_str[:50]}...")
-            sys.stdout.flush()
-        except Exception as e:
-            print(f"   ❌ [DB Error] Failed to record trade: {e}")
-            import traceback
-            traceback.print_exc()
-            sys.stdout.flush()
+        import time
+        
+        for attempt in range(5):
+            try:
+                conn = self._get_connection()
+                cursor = conn.cursor()
+                now = decided_at or (datetime.utcnow().isoformat(timespec='milliseconds') + 'Z')
+                # If context is a dictionary (structured), convert to JSON string
+                if isinstance(context, dict):
+                    context_str = json.dumps(context)
+                else:
+                    context_str = context
+                cursor.execute(
+                    """
+                    INSERT INTO TradeDecision (
+                        id, tradeId, context, decidedAt
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    (str(uuid4()), trade_id, context_str, now)
+                )
+                conn.commit()
+                conn.close()
+                print(f"   ✅ [DB] Trade decision recorded: {context_str[:50]}...")
+                sys.stdout.flush()
+                break
+            except sqlite3.OperationalError as e:
+                if 'database is locked' in str(e) and attempt < 4:
+                    wait_time = 0.5 * (attempt + 1)
+                    print(f"   ⚠️ [DB Locked] Attempt {attempt+1}/5. Retrying in {wait_time}s...")
+                    time.sleep(wait_time)
+                    continue
+                print(f"   ❌ [DB Error] Failed to record trade: {e}")
+                sys.stdout.flush()
+                break
+            except Exception as e:
+                print(f"   ❌ [DB Error] Failed to record trade: {e}")
+                import traceback
+                traceback.print_exc()
+                sys.stdout.flush()
+                break
     def __init__(self, db_path="agent/agent_state.db"):
         # Match the path used in your start_all.sh/Prisma logs
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
