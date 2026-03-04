@@ -82,22 +82,12 @@ model AlphaNode {
   granularity        String?
   historicalWinRate  Float           @default(0.0)
   reliabilityScore   Float           @default(1.0)
-  dataLogs           DataLog[]
+  nodePurchases      NodePurchaseTransaction[]
   lastUpdated        DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   lastPurchaseTime   DateTime?
   createdAt          DateTime        @default(now())
   trades             Trade[]         @relation("TradeAlphaNodes")
-}
-
-model DataLog {
-  id             String          @id @default(uuid())
-  nodeId         String
-  node           AlphaNode       @relation(fields: [nodeId], references: [id])
-  data           String
-  fetchedAt      DateTime        @default(now())
-  logRating      LogRating?
-  tradeDecisions TradeDecision[]
 }
 
 /// Example seed data for the three demo nodes:
@@ -198,12 +188,12 @@ model SystemState {
 
 // Add this model at the end of the file
 model LogRating {
-  id        String   @id @default(uuid())
-  logId     String   @unique
-  log       DataLog  @relation(fields: [logId], references: [id])
+  id        String                    @id @default(uuid())
+  txId      String                   @unique
+  purchase  NodePurchaseTransaction  @relation(fields: [txId], references: [id])
   rating    Int // 1-10
   comment   String?
-  createdAt DateTime @default(now())
+  createdAt DateTime                 @default(now())
 }
 
 // --------------------------------------------------------
@@ -213,8 +203,7 @@ model TradeDecision {
   id        String   @id @default(uuid())
   tradeId   String?
   trade     Trade?   @relation(fields: [tradeId], references: [id])
-  dataLogId String?
-  dataLog   DataLog? @relation(fields: [dataLogId], references: [id])
+  txId      String?
   context   String? // Optional: Human or external context that influenced decision
   decidedAt DateTime @default(now())
 }
@@ -324,9 +313,17 @@ model NodePurchaseTransaction {
 
   // Optional context
   nodeId    String?
-  status    String   @default("CONFIRMED")
+  node      AlphaNode?   @relation(fields: [nodeId], references: [id])
+  status    String       @default("CONFIRMED")
   toAddress String?
   metadata  String?
+
+  // Data payload (signal/data point)
+  data      String? // JSON data or signal information
+  fetchedAt DateTime @default(now())
+
+  // Ratings
+  logRating LogRating?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

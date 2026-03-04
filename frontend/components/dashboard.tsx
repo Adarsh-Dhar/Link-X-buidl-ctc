@@ -109,7 +109,7 @@ export default function Dashboard() {
             />
             <StatCard
               label="Alpha Purchased"
-              value={`${stats.alphaPurchased}`}
+              value={`${stats.alphaPurchased} nodes`}
               icon={<Activity />}
             />
           </div>

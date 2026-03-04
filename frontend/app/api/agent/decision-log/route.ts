@@ -4,13 +4,12 @@ import { promises as fs } from 'fs';
 import path from 'path';
 
 export async function GET() {
-  // Get the 50 most recent TradeDecision entries, joined with trade and dataLog
+  // Get the 50 most recent TradeDecision entries, joined with trade and transaction
   const logs = await prisma.tradeDecision.findMany({
     orderBy: { decidedAt: 'desc' },
     take: 50,
     include: {
-      trade: true,
-      dataLog: true
+      trade: true
     }
   });
   const decisionLog = logs
@@ -114,19 +113,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  // Accepts: tradeId, dataLogId, context, bias, confidence
+  // Accepts: tradeId, txId, context
   const body = await request.json();
-  const { tradeId, dataLogId, context, bias, confidence } = body;
-  if (!tradeId || !dataLogId) {
-    return NextResponse.json({ error: 'tradeId and dataLogId required' }, { status: 400 });
+  const { tradeId, txId, context } = body;
+  if (!tradeId || !txId) {
+    return NextResponse.json({ error: 'tradeId and txId required' }, { status: 400 });
   }
   const decision = await prisma.tradeDecision.create({
     data: {
       tradeId,
-      dataLogId,
-      context: context || null,
-      execution_bias: bias || null,
-      risk_confidence: confidence || null
+      txId,
+      context: context || null
     }
   });
   return NextResponse.json({ success: true, decision });

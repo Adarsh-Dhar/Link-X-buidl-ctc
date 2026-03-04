@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { ethers } from "ethers";
+import dotenv from "dotenv";
+import path from "path";
 // import { creditcoinTestnet } from "thirdweb/chains"; // Using Creditcoin testnet
 
 // Creditcoin Testnet addresses (replace with actual deployed contract addresses if needed)
@@ -12,9 +14,28 @@ const ERC20_ABI = [
   "function decimals() view returns (uint8)",
 ];
 
+let envLoaded = false;
+
+function ensureEnvLoaded() {
+  if (envLoaded) return;
+  dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+  dotenv.config({ path: path.resolve(process.cwd(), "../.env") });
+  dotenv.config({ path: path.resolve(process.cwd(), "../agent/.env") });
+  envLoaded = true;
+}
+
+function normalizePrivateKey(pk?: string | null): string | null {
+  if (!pk) return null;
+  const trimmed = pk.trim();
+  if (!trimmed) return null;
+  return trimmed.startsWith("0x") ? trimmed : `0x${trimmed}`;
+}
+
 export async function GET() {
   try {
-    const privateKey = process.env.WALLET_PRIVATE_KEY;
+    ensureEnvLoaded();
+
+    const privateKey = normalizePrivateKey(process.env.WALLET_PRIVATE_KEY);
     if (!privateKey) {
       console.error("[balances API] WALLET_PRIVATE_KEY not set in environment variables");
       return NextResponse.json({ error: "WALLET_PRIVATE_KEY not configured" }, { status: 500 });
@@ -28,8 +49,19 @@ export async function GET() {
     const provider = new ethers.JsonRpcProvider(rpcUrl, CREDITCOIN_CHAIN_ID);
 
     // Use checksummed addresses from ethers.getAddress() for proper EIP55 validation
-    const wctcAddress = ethers.getAddress(process.env.NEXT_PUBLIC_WCTC_ADDRESS || process.env.WCTC_ADDRESS || DEFAULT_WCTC_ADDRESS);
-    const usdcAddress = ethers.getAddress(process.env.NEXT_PUBLIC_USDC_CONTRACT || process.env.USDC_CONTRACT || DEFAULT_USDC_ADDRESS);
+    const wctcAddress = ethers.getAddress(
+      process.env.WCTC_CONTRACT ||
+      process.env.WCTC_ADDRESS ||
+      process.env.NEXT_PUBLIC_WCTC_ADDRESS ||
+      process.env.NEXT_PUBLIC_TEST_WCTC_ADDRESS ||
+      DEFAULT_WCTC_ADDRESS
+    );
+    const usdcAddress = ethers.getAddress(
+      process.env.USDC_CONTRACT ||
+      process.env.USDC_ADDRESS ||
+      process.env.NEXT_PUBLIC_USDC_CONTRACT ||
+      DEFAULT_USDC_ADDRESS
+    );
 
     // Debug logs
     console.log("[balances API] rpcUrl:", rpcUrl);

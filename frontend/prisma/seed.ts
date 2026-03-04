@@ -6,8 +6,8 @@ async function main() {
 
   // Clear existing data to avoid constraint errors (order matters due to foreign keys)
   await prisma.tradeDecision.deleteMany();
-  await prisma.logRating.deleteMany(); // Delete before DataLog (has FK reference)
-  await prisma.dataLog.deleteMany();
+  await prisma.logRating.deleteMany(); // Delete before NodePurchaseTransaction (has FK reference)
+  await prisma.nodePurchaseTransaction.deleteMany();
   await prisma.agentActivity.deleteMany();
   await prisma.alphaNode.deleteMany();
 
@@ -66,21 +66,25 @@ async function main() {
 
     console.log(`✅ Created node: ${node.title}`);
 
-    // Create historical DataLogs with nodeId relation
-    const historicalLogs = Array.from({ length: 10 }).map((_, i) => ({
+    // Create historical NodePurchaseTransactions with nodeId relation
+    const historicalPurchases = Array.from({ length: 10 }).map((_, i) => ({
       nodeId: node.id,
+      txHash: `0x${Math.random().toString(16).slice(2).padEnd(64, '0')}`,
+      nodeName: node.title,
+      pricePaid: node.price,
       data: JSON.stringify({
         signal: Math.random(),
         source: node.title,
       }),
       fetchedAt: new Date(Date.now() - i * 3600000),
+      status: "CONFIRMED",
     }));
 
-    await prisma.dataLog.createMany({
-      data: historicalLogs,
+    await prisma.nodePurchaseTransaction.createMany({
+      data: historicalPurchases,
     });
 
-    console.log(`   📊 Created 10 historical logs for ${node.title}`);
+    console.log(`   📊 Created 10 historical purchases for ${node.title}`);
   }
 
   console.log("\n📊 Seeding finished successfully!");
