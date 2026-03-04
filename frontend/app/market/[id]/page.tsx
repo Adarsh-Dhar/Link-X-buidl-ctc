@@ -51,23 +51,19 @@ export default async function NodeDetailsPage({ params }: { params: Promise<{ id
     );
   }
 
-  // Prepare ratings history for chart
-  const ratings = (nodePurchases || [])
-    .map((tx: any): { time: string; rating: number } | null => {
-      // Prioritize manual logRating over normalized value
-      let rating: number | undefined = undefined;
-      const linkedRating = ratingsByTxId.get(tx.id);
-      if (linkedRating && typeof linkedRating.rating === "number") {
-        rating = linkedRating.rating;
-      }
-      if (rating === undefined) return null;
-      return {
-        time: new Date(tx.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        rating,
-      };
-    })
-    .filter((r: { time: string; rating: number } | null): r is { time: string; rating: number } => r !== null)
-    .reverse();
+  // Prepare ratings history for chart from vote history (timestamp + average after each vote)
+  const ratingHistoryRows = await prisma.$queryRawUnsafe<Array<{ timestamp: string | Date; averageRating: number }>>(
+    `SELECT "timestamp", "averageRating"
+     FROM "RatingHistory"
+     WHERE "nodeId" = '${node.id.replace(/'/g, "''")}'
+     ORDER BY "timestamp" ASC
+     LIMIT 200`
+  );
+
+  const ratings = ratingHistoryRows.map((row) => ({
+    time: new Date(row.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    rating: Number(row.averageRating),
+  }));
 
   // Format fetchedAt for each purchase on the server
   const purchasesWithFormattedDate = nodePurchases.map((tx: any) => ({

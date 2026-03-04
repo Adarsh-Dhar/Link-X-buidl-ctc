@@ -149,6 +149,16 @@
       "node_name": "Market Microstructure & Execution",
       "data_type": "Technical",
       "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-04T08:48:12.441639",
+      "tx_hash": "0x597d76f8dec4fb7f73663214e80fdc1e6913954fa294ecdcfe6cb81d61832cb7",
+      "amount_usdc": 0.25,
+      "recipient_wallet": "0xFe5e03799Fe833D93e950d22406F9aD901Ff3Bb9",
+      "node_id": "de8811d7-081f-4887-be43-7d9f4d861e5a",
+      "node_name": "Market Microstructure & Execution",
+      "data_type": "Technical",
+      "status": "confirmed"
     }
   ],
   "swaps": [
@@ -611,6 +621,36 @@
       "amount_out": 0.0,
       "price_impact": null,
       "status": "confirmed"
+    },
+    {
+      "timestamp": "2026-03-04T08:48:42.544603",
+      "tx_hash": "0x9782deec9e4318c73d440a4c72b5fcdd537e7c0f3db72f4445fa2c4833ccff10",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 1068.2131514076,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T08:49:12.502660",
+      "tx_hash": "0xcacb0c91e2849ef175ae6d6cde3fd81118c4905cc33b9776e61f3a5285b99bf1",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 90.10610187479999,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
+    },
+    {
+      "timestamp": "2026-03-04T08:49:42.662150",
+      "tx_hash": "0xcaddc7bc5e4cb401cf9e026de2a07a0b2dd9cdc7da0a07453c8add9d8acf5ad0",
+      "token_in": "USDC",
+      "token_out": "WCTC",
+      "amount_in": 13.215976686000001,
+      "amount_out": 0.0,
+      "price_impact": null,
+      "status": "CONFIRMED"
     }
   ]
 }

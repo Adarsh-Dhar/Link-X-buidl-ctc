@@ -18,8 +18,8 @@ export default function LogRatingClient({ node, ratings }: { node: any; ratings:
     ? userFeedbackRatings.reduce((sum: number, r: number) => sum + r, 0) / userFeedbackRatings.length
     : 0;
 
-  const nodeAggregateFromDb = typeof node?.ratings === "number" ? node.ratings : 0;
-  const initialAggregate = averageFromFeedback > 0 ? averageFromFeedback : nodeAggregateFromDb;
+  // Only show calculated average from user feedback, not fallback to node.ratings
+  const initialAggregate = averageFromFeedback;
 
   const [aggregateRating, setAggregateRating] = useState(initialAggregate);
 
@@ -29,9 +29,21 @@ export default function LogRatingClient({ node, ratings }: { node: any; ratings:
     if (typeof raw === "string") {
       try {
         const parsed = JSON.parse(raw);
+        // Extract signal value if available
+        if (typeof parsed?.signal === "number") {
+          return parsed.signal.toString();
+        }
         return JSON.stringify(parsed);
       } catch {
         return raw;
+      }
+    }
+
+    // Handle object directly
+    if (typeof raw === "object" && raw !== null) {
+      const obj = raw as Record<string, unknown>;
+      if (typeof obj.signal === "number") {
+        return obj.signal.toString();
       }
     }
 

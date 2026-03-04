@@ -194,6 +194,20 @@ model LogRating {
   rating    Int // 1-10
   comment   String?
   createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+}
+
+// --------------------------------------------------------
+// RATING HISTORY (Track average ratings over time)
+// --------------------------------------------------------
+model RatingHistory {
+  id             String   @id @default(uuid())
+  nodeId         String
+  averageRating  Float
+  totalRatings   Int      // Total number of ratings at this point
+  timestamp      DateTime @default(now())
+
+  @@index([nodeId, timestamp])
 }
 
 // --------------------------------------------------------

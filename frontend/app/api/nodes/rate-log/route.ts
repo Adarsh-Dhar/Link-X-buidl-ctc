@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { randomUUID } from "crypto";
 
 type LogRatingRequest = {
-  logId: string;
+  logId: string; // This is actually the NodePurchaseTransaction ID
   rating: number;
   comment?: string;
   nodeId: string;
@@ -22,17 +23,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid logId, nodeId, or rating (1-10 required)" }, { status: 400 });
     }
 
-    // 1. Save or Update the rating for this specific log
+    // 1. Save or Update the rating for this specific purchase transaction
     await prisma.logRating.upsert({
-      where: { logId },
+      where: { txId: logId },
       update: { rating, comment },
-      create: { logId, rating, comment },
+      create: { txId: logId, rating, comment },
     });
 
-    // 2. Fetch all ratings for logs belonging to this node
+    // 2. Fetch all ratings for purchases belonging to this node
     const allRatings = await prisma.logRating.findMany({
       where: { 
-        log: { nodeId: nodeId } 
+        purchase: { nodeId: nodeId } 
       },
       select: { rating: true }
     });
@@ -42,7 +43,13 @@ export async function POST(req: Request) {
       ? allRatings.reduce((acc: number, curr: { rating: number }) => acc + curr.rating, 0) / allRatings.length
       : 0;
 
-    // 4. Update the AlphaNode overall rating field
+    // 4. Store rating history with timestamp and average
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "RatingHistory" ("id", "nodeId", "averageRating", "totalRatings", "timestamp")
+       VALUES ('${randomUUID()}', '${nodeId.replace(/'/g, "''")}', ${average}, ${allRatings.length}, CURRENT_TIMESTAMP)`
+    );
+
+    // 5. Update the AlphaNode overall rating field
     await prisma.alphaNode.update({
       where: { id: nodeId },
       data: { ratings: Math.round(average) }
@@ -72,7 +79,7 @@ export async function GET(req: Request) {
 
   // Get specific log rating if requested
   if (logId) {
-    const found = await prisma.logRating.findUnique({ where: { logId } });
+    const found = await prisma.logRating.findUnique({ where: { txId: logId } });
     if (found) {
       logRatingData = { rating: found.rating, comment: found.comment || "" };
     }
