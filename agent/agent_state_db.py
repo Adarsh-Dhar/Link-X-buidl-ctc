@@ -75,10 +75,10 @@ class AgentStateDB:
             cursor.execute(
                 """
                 INSERT INTO TradeDecision (
-                    id, tradeId, dataLogId, context, decidedAt
-                ) VALUES (?, ?, ?, ?, ?)
+                    id, tradeId, context, decidedAt
+                ) VALUES (?, ?, ?, ?)
                 """,
-                (str(uuid4()), trade_id, data_log_id, context_str, now)
+                (str(uuid4()), trade_id, context_str, now)
             )
             conn.commit()
             conn.close()

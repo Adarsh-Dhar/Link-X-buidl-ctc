@@ -46,7 +46,7 @@ class AlphaStrategist:
             raise ValueError("❌ GITHUB_MODELS_API_KEY required for pure market-data trading. No fallback available.")
         endpoint = (os.getenv("GITHUB_MODELS_ENDPOINT") or "https://models.inference.ai.azure.com").rstrip("/")
         self.github_models_url = f"{endpoint}/chat/completions"
-        self.model_name = "gpt-4o"
+        self.model_name = "gpt-4o-mini"
         self.min_call_gap_sec = int(os.getenv("AI_CALL_GAP_SEC", "60"))
         self._last_model_call_ts = 0.0
         self.system_prompt = (

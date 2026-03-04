@@ -101,7 +101,7 @@ Return ONLY JSON.
         return {"action": "IGNORE", "error": "GitHub Models client not configured"}
     try:
         response = client.chat.completions.create(
-            model="gpt-4o",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message}

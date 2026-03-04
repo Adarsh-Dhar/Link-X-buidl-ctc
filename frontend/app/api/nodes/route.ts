@@ -42,7 +42,6 @@ export async function GET(req: Request) {
         lastPurchaseTime: true,
         // ...existing code...
         endpointUrl: true,
-        port: true,
       },
     });
     return NextResponse.json(nodes);
