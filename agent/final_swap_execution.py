@@ -353,7 +353,7 @@ print("="*70)
 
 print("Your trading system is fully configured!\n")
 print("Status:")
-print(f"  [OK] Agent initialized with {os.getenv('GROQ_MODEL', 'llama-3.1-8b-instant')}")
+print(f"  [OK] Agent initialized with {os.getenv('AI_MODEL', 'gpt-4o-mini')}")
 print("  [OK] Trading tools ready (approve, swap, estimate)")
 print(f"  [OK] Testnet balances: {usdc_display:.2f} USDC, {wctc_display:.2f} WCTC")
 print("  [OK] Can execute swaps with proper liquidity\n")

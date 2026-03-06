@@ -1,6 +1,7 @@
 # Environment Variables (IMPORTANT: Never commit!)
 .env
 .env.local
+.env.creditcoin
 
 # Python
 venv/

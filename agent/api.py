@@ -30,12 +30,12 @@ import sys
 
 
 
-# --- Groq Client Setup ---
+# --- GitHub Models API Setup ---
 import os
 import httpx
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_BASE_URL = (os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+GITHUB_API_KEY = os.getenv("GITHUB_API_KEY")
+AI_BASE_URL = (os.getenv("AI_BASE_URL") or "https://models.inference.ai.azure.com").rstrip("/")
+AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini")
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agent.main import IntelligentAgent
@@ -65,7 +65,7 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(status_router)
 agent_instance = None
 
-# --- INTENT PARSER USING GROQ ---
+# --- INTENT PARSER USING GITHUB MODELS ---
 import json
 import re
 def parse_human_intent(user_message: str):
@@ -92,17 +92,17 @@ Example: \"Change max cost to 0.4\" -> {\"action\": \"SET_LIMIT\", \"limit\": 0.
 Example: \"Don't spend more than 1.5 per trade\" -> {\"action\": \"SET_LIMIT\", \"limit\": 1.5}
 Return ONLY JSON.
     """
-    if not GROQ_API_KEY:
-        return {"action": "IGNORE", "error": "Groq client not configured (missing GROQ_API_KEY)"}
+    if not GITHUB_API_KEY:
+        return {"action": "IGNORE", "error": "GitHub Models API client not configured (missing GITHUB_API_KEY)"}
     try:
         response = httpx.post(
-            f"{GROQ_BASE_URL}/chat/completions",
+            f"{AI_BASE_URL}/chat/completions",
             headers={
-                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "Authorization": f"Bearer {GITHUB_API_KEY}",
                 "Content-Type": "application/json",
             },
             json={
-                "model": GROQ_MODEL,
+                "model": AI_MODEL,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_message}
@@ -126,7 +126,7 @@ class ChatRequest(BaseModel):
     message: str
 
 
-# --- INTENT-DRIVEN CHAT ENDPOINT (Groq) ---
+# --- INTENT-DRIVEN CHAT ENDPOINT (GitHub Models) ---
 
 # --- GEMINI-LIKE INTENT-DRIVEN CHAT ENDPOINT ---
 @app.post("/agent/control/override")

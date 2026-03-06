@@ -12,7 +12,7 @@ export AI_CALL_GAP_SEC=30            # 30 second gap between AI calls to prevent
 export CONTINUOUS_TRADING=true      # ENABLED: Allow same-direction re-entry when signal persists
 export MIN_TRADE_INTERVAL_SEC=10    # Min seconds between consecutive same-direction swaps
 
-# Load root .env so GROQ_* vars are available to subprocesses
+# Load root .env so AI config vars are available to subprocesses
 if [ -f "$SCRIPT_DIR/.env" ]; then
     set -a
     # shellcheck disable=SC1090
@@ -20,16 +20,16 @@ if [ -f "$SCRIPT_DIR/.env" ]; then
     set +a
 fi
 
-# Fail fast on missing Groq configuration (prevents silent idle behavior)
-if [ -z "${GROQ_API_KEY:-}" ]; then
-    echo "❌ GROQ_API_KEY is missing. Agent loop cannot start."
-    echo "   Add GROQ_API_KEY to $SCRIPT_DIR/.env, then rerun ./start_all.sh"
+# Fail fast on missing GitHub API configuration (prevents silent idle behavior)
+if [ -z "${GITHUB_API_KEY:-}" ]; then
+    echo "❌ GITHUB_API_KEY is missing. Agent loop cannot start."
+    echo "   Add GITHUB_API_KEY to $SCRIPT_DIR/.env, then rerun ./start_all.sh"
     exit 1
 fi
 
-# Reasonable defaults for Groq config if omitted
-export GROQ_BASE_URL="${GROQ_BASE_URL:-https://api.groq.com/openai/v1}"
-export GROQ_MODEL="${GROQ_MODEL:-llama-3.1-8b-instant}"
+# Reasonable defaults for AI config if omitted
+export AI_BASE_URL="${AI_BASE_URL:-https://models.inference.ai.azure.com}"
+export AI_MODEL="${AI_MODEL:-gpt-4o-mini}"
 
 echo "🚀 STARTING ALPHA CONSUMER (EXPERT MODE)"
 echo "------------------------------------------------"

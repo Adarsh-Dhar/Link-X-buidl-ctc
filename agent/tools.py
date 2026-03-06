@@ -41,12 +41,12 @@ load_dotenv()
 
 class AlphaStrategist:
     def __init__(self, api_key=None):
-        self.groq_api_key = api_key or os.getenv("GROQ_API_KEY")
-        if not self.groq_api_key:
-            raise ValueError("❌ GROQ_API_KEY required for pure market-data trading. No fallback available.")
-        endpoint = (os.getenv("GROQ_BASE_URL") or "https://api.groq.com/openai/v1").rstrip("/")
-        self.groq_chat_url = f"{endpoint}/chat/completions"
-        self.model_name = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.api_key = api_key or os.getenv("GITHUB_API_KEY")
+        if not self.api_key:
+            raise ValueError("❌ GITHUB_API_KEY required for pure market-data trading. No fallback available.")
+        endpoint = (os.getenv("AI_BASE_URL") or "https://models.inference.ai.azure.com").rstrip("/")
+        self.chat_url = f"{endpoint}/chat/completions"
+        self.model_name = os.getenv("AI_MODEL", "gpt-4o-mini")
         self.min_call_gap_sec = int(os.getenv("AI_CALL_GAP_SEC", "60"))
         self._last_model_call_ts = 0.0
         self.system_prompt = (
@@ -161,7 +161,7 @@ class AlphaStrategist:
             {"role": "user", "content": content}
         ]
         headers = {
-            "Authorization": f"Bearer {self.groq_api_key}",
+            "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
         }
         payload = {
@@ -175,7 +175,7 @@ class AlphaStrategist:
             for attempt in range(3):
                 try:
                     self._last_model_call_ts = time.time()
-                    response = await client.post(self.groq_chat_url, headers=headers, json=payload, timeout=60)
+                    response = await client.post(self.chat_url, headers=headers, json=payload, timeout=60)
                     response.raise_for_status()
                     data = response.json()
                     text = data["choices"][0]["message"]["content"]
