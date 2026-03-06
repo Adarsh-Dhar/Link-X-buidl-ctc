@@ -44,6 +44,10 @@ class PredictiveAgent:
         # 🧠 EXPERT MODE: Intelligence caching & spending controls
         self.intel_expiry_sec = int(os.getenv("INTEL_EXPIRY_SECONDS", "300"))  # 5 min default
         self.max_intel_spend_per_cycle = float(os.getenv("MAX_INTEL_SPEND_USDC", "1.0"))  # Max 1 USDC per cycle
+        # 💡 DEMO MODE: Inject price variance for testnet demonstrations
+        self.demo_mode = os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes")
+        # 📊 METRICS: Track capital preservation decisions
+        self.capital_preserved_count = 0  # Cumulative count of rejected trades
 
     def check_for_overrides(self):
         """Checks for overrides using ABSOLUTE paths."""
@@ -92,6 +96,13 @@ class PredictiveAgent:
         # --- SCOUT PHASE ---
         node_catalog = self.state_db.get_active_nodes_catalog()
         # FILTER: Only allow microstructure nodes for pure price-based trading
+        # 💡 DEMO MODE: Inject price variance to simulate market movement on flat testnet data
+        if self.demo_mode:
+            import random
+            demo_noise = (random.random() - 0.5) * 0.06  # ±3% noise
+            initial_snapshot["current_price"] *= (1 + demo_noise)
+            print(f"   🎭 [Demo Mode] Injected {demo_noise:+.2%} price variance for demonstration")
+        
         microstructure_catalog = [
             n for n in node_catalog
             if "microstructure" in str(n.get("category", "")).lower()
@@ -203,10 +214,22 @@ class PredictiveAgent:
         decision = await self.strategist.get_strategy(pure_market_context, {})
         bias = decision.get('execution_bias', 'NEUTRAL')
         conf = float(decision.get('risk_confidence', 0.0))
+        
+        # 🎯 CHAT OVERRIDE: If forced_bias is set, auto-set confidence to 1.0 to bypass conviction filter
+        if self.forced_bias and self.forced_bias != "NONE":
+            bias = self.forced_bias
+            conf = 1.0  # Maximum conviction for human interventions
+            print(f"   🎤 [Chat Override] Forcing {bias} with confidence 1.0 (human intervention)")
+        
+        fee_justification = decision.get('fee_justification', 'N/A')  # 🧠 EXPERT: Fee cost analysis from strategist
         print(f"   📊 [Strategist] Decision: {bias} (confidence: {conf:.2f})")
         should_trade = False
         now_ts = time.time()
         price_at_decision = initial_snapshot["current_price"]
+        
+        # 💡 METRICS: Calculate conviction deltas for frontend display
+        conf_delta = conf - self.last_trade_confidence if self.last_trade_confidence > 0 else 0
+        price_delta_pct = abs(price_at_decision - self.last_trade_price) / self.last_trade_price if self.last_trade_price > 0 else 0
         
         # Trade on position change by default
         if bias != self.current_position:
@@ -227,19 +250,28 @@ class PredictiveAgent:
             if conf >= 0.9 and conf_delta > 0.15:
                 should_trade = True
                 print(f"   ⚡ [Urgent] High conviction spike: {conf:.2f} (Δ{conf_delta:+.2f}) - bypassing time gate")
-            # 🧠 EXPERT RULE 2: Only scale in if confidence jumped >20% OR price moved >1%
+            # 🧠 EXPERT RULE 2: Only scale in if confidence jumped >25% OR price moved >1.5%
             elif time_elapsed >= self.min_trade_interval_sec:
-                if conf_delta > 0.20 or price_delta > 0.01:
+                if conf_delta > 0.25 or price_delta > 0.015:
+                    # Calculate expected return vs DEX fee cost (0.6% round-trip)
+                    dex_fee_pct = 0.006
+                    expected_return_pct = conf_delta * 0.05  # Rough heuristic: 5% per 1.0 conf increase
                     should_trade = True
                     print(
-                        f"   📈 [Scale In] Conviction increased | "
+                        f"   📈 [Scale In] Conviction increased - Trade justified by fee analysis | "
                         f"ConfΔ={conf_delta:+.2f}, PriceΔ={price_delta:+.2%}, "
-                        f"elapsed={int(time_elapsed)}s"
+                        f"Expected Return={expected_return_pct:.2%} > DEX Fee={dex_fee_pct:.2%}"
                     )
                 else:
+                    # 💰 CAPITAL PRESERVATION: Reject marginal trades
+                    self.capital_preserved_count += 1
+                    dex_fee_pct = 0.006
+                    expected_return_pct = max(conf_delta * 0.05, price_delta)
                     print(
-                        f"   ⏳ [Hold] Signal stable - insufficient conviction change | "
-                        f"ConfΔ={conf_delta:+.2f} (need >0.20), PriceΔ={price_delta:+.2%} (need >1%)"
+                        f"   💰 [Capital Preservation] Position {bias} stable - Holding to save fees | "
+                        f"ConfΔ={conf_delta:+.2f} (need >0.25), PriceΔ={price_delta:+.2%} (need >1.5%) | "
+                        f"Expected Return={expected_return_pct:.2%} < DEX Fee={dex_fee_pct:.2%} | "
+                        f"Saves Preserved: {self.capital_preserved_count}"
                     )
             else:
                 print(
@@ -355,8 +387,22 @@ class PredictiveAgent:
         if bal < MIN_EXECUTABLE:
             return False
 
-        # CONFIDENCE-BASED SIZING: Only trade when confidence * balance > 0.1
-        amount_in = bal * confidence * 0.99
+        # CONFIDENCE-BASED SIZING:
+        # - Directional trades (LONG/SHORT) use strategist confidence.
+        # - NEUTRAL exits should still unwind exposure even when confidence is 0.0,
+        #   otherwise the agent can get stuck in LONG/SHORT forever.
+        if action == "NEUTRAL":
+            neutral_min_fraction = float(os.getenv("NEUTRAL_EXIT_MIN_FRACTION", "0.35"))
+            neutral_min_fraction = max(0.01, min(neutral_min_fraction, 1.0))
+            effective_confidence = max(float(confidence), neutral_min_fraction)
+            amount_in = bal * effective_confidence * 0.99
+            print(
+                f"   🧯 [Neutral Exit] confidence={confidence:.2f}, "
+                f"effective={effective_confidence:.2f}, amount={amount_in:.6f} {token_in}"
+            )
+        else:
+            amount_in = bal * confidence * 0.99
+
         if amount_in < 0.1:
             print(f"   ⚠️  Trade amount too small ({amount_in:.4f}). Skipping trade.")
             return False

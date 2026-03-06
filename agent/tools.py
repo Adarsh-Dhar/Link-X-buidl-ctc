@@ -50,13 +50,18 @@ class AlphaStrategist:
         self.min_call_gap_sec = int(os.getenv("AI_CALL_GAP_SEC", "60"))
         self._last_model_call_ts = 0.0
         self.system_prompt = (
-            "You are a world-class trading strategist. "
+            "You are a world-class trading strategist and autonomous economic actor. "
             "Analyze the provided market data and recommend the optimal trading action. "
-            "ALWAYS respond in JSON with two fields: 'execution_bias' (LONG, SHORT, or NEUTRAL) and 'risk_confidence' (a float between 0.0 and 1.0). "
-            "Also include a 'reasoning' field with your analysis. "
+            "ALWAYS respond in JSON with these fields: "
+            "'execution_bias' (LONG, SHORT, or NEUTRAL), "
+            "'risk_confidence' (a float between 0.0 and 1.0), "
+            "'reasoning' (your analysis), and "
+            "'fee_justification' (explain if the expected profit exceeds the 0.6% round-trip DEX fee cost). "
             "CONFIDENCE CALCULATION: You must calculate confidence based on the strength of the Technical Trend. "
             "Base your decision PURELY on price data - no sentiment or external context allowed. "
             "NEVER repeat the same confidence number every cycle; vary it based on the exact price change decimals. "
+            "FEE AWARENESS: When suggesting a scale-in to an existing position, calculate if the expected return justifies "
+            "paying 0.6% in DEX fees (0.3% per swap × 2 swaps). Only recommend trades where profit potential > transaction costs. "
             "If you are uncertain, set execution_bias to NEUTRAL and risk_confidence to 0.0. "
             "RULES: 4. PATIENCE: If you are currently in a position (LONG/SHORT), do not suggest a reversal (FLIP) unless the technical change is greater than 10.0 points. Small fluctuations should be handled as NEUTRAL or HOLD to save on slippage costs."
         )

@@ -73,7 +73,7 @@ export function DecisionLog() {
             <TableRow>
               <TableHead>Action</TableHead>
               <TableHead>Amount</TableHead>
-              <TableHead className="text-right">Date and Time</TableHead>
+              <TableHead className="text-right">Time</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -87,7 +87,7 @@ export function DecisionLog() {
             decisions.map((d, idx) => {
               let details = {
                 action: typeof d.action === "string" && d.action.trim() ? d.action : "TRADE",
-                amount: typeof d.amount === "string" && d.amount.trim() ? d.amount : "N/A",
+                amount: typeof d.amount === "string" && d.amount.trim() ? d.amount : "N/A"
               };
               try {
                 if (d.context && d.context.trim().startsWith('{')) {
@@ -112,7 +112,12 @@ export function DecisionLog() {
                   </TableCell>
                   <TableCell>{details.amount}</TableCell>
                   <TableCell className="text-right text-muted-foreground text-xs">
-                    {new Date(d.decidedAt).toLocaleString()}
+                    {new Date(d.decidedAt).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
                   </TableCell>
                 </TableRow>
               );
