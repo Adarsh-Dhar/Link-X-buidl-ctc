@@ -41,7 +41,8 @@
   },
   "scripts": {
     "dev": "next dev -p 3600",
-    "build": "next build",
+    "build": "prisma generate && next build",
+    "postinstall": "prisma generate",
     "start": "next start -p 3600"
   },
   "prisma": {
