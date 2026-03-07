@@ -5,16 +5,22 @@ import { createThirdwebClient } from 'thirdweb';
 import { facilitator as thirdwebFacilitator, settlePayment } from 'thirdweb/x402';
 // import { creditcoinTestnet } from 'thirdweb/chains';
 
+function getThirdwebX402Facilitator() {
+  const secretKey = process.env.THIRDWEB_SECRET_KEY;
+  const serverWalletAddress = process.env.WALLET_PRIVATE_KEY;
 
-const client = createThirdwebClient({
-  secretKey: process.env.THIRDWEB_SECRET_KEY!,
-});
+  if (!secretKey || !serverWalletAddress) {
+    throw new Error('Missing THIRDWEB_SECRET_KEY or WALLET_PRIVATE_KEY');
+  }
 
-const thirdwebX402Facilitator = thirdwebFacilitator({
-  client,
-  serverWalletAddress: process.env.WALLET_PRIVATE_KEY!,
-  waitUntil: 'confirmed',
-});
+  const client = createThirdwebClient({ secretKey });
+
+  return thirdwebFacilitator({
+    client,
+    serverWalletAddress,
+    waitUntil: 'confirmed',
+  });
+}
 
 
 export async function GET(req: Request) {
@@ -54,6 +60,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const { nodeId, typedData, signature } = await req.json();
+
+    const thirdwebX402Facilitator = getThirdwebX402Facilitator();
 
     // 1. Find the Node (The Product)
     const node = await prisma.alphaNode.findUnique({
