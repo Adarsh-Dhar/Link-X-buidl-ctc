@@ -56,12 +56,14 @@ class AlphaStrategist:
             "'execution_bias' (LONG, SHORT, or NEUTRAL), "
             "'risk_confidence' (a float between 0.0 and 1.0), "
             "'reasoning' (your analysis), and "
+            "'expected_move_pct' (expected absolute move as decimal, e.g. 0.012 for 1.2%), and "
             "'fee_justification' (explain if the expected profit exceeds the 0.6% round-trip DEX fee cost). "
             "CONFIDENCE CALCULATION: You must calculate confidence based on the strength of the Technical Trend. "
             "Base your decision PURELY on price data - no sentiment or external context allowed. "
             "NEVER repeat the same confidence number every cycle; vary it based on the exact price change decimals. "
             "FEE AWARENESS: When suggesting a scale-in to an existing position, calculate if the expected return justifies "
             "paying 0.6% in DEX fees (0.3% per swap × 2 swaps). Only recommend trades where profit potential > transaction costs. "
+            "LIQUIDITY RULE: If low_usdc_mode=true and usdc_balance is below threshold, prioritize SHORT or NEUTRAL unless LONG conviction is exceptional. "
             "If you are uncertain, set execution_bias to NEUTRAL and risk_confidence to 0.0. "
             "RULES: 4. PATIENCE: If you are currently in a position (LONG/SHORT), do not suggest a reversal (FLIP) unless the technical change is greater than 10.0 points. Small fluctuations should be handled as NEUTRAL or HOLD to save on slippage costs."
         )
@@ -83,27 +85,44 @@ class AlphaStrategist:
             n['seconds_since_last_buy'] = int(sec_ago)
 
         scout_prompt = f"""
-        You are a Data Procurement Officer.
+        You are a Data Procurement Officer deciding whether each node is worth its x402 cost.
         MARKET: {json.dumps(market_snapshot)}
         CATALOG: {json.dumps(node_catalog)}
 
-        REASONING RULES:
-        1. NO BLIND TRADES: You are an institutional trader. You are currently 'Blind' (intelligence is empty).
-        2. RESEARCH REQUIREMENT: If the price has moved more than 2.0 points, you MUST buy the most relevant node report (Sentiment or Macro) to confirm the move.
-        3. DO NOT SAVE MONEY: Your priority is trade accuracy, not research cost. Spend the budget to break the Neutral loop.
-        4. VALIDITY: Data is valid for 300 seconds (5m). REUSE it if 'seconds_since_last_buy' < 300.
-        5. baseline: If you have NO node data, you MUST buy at least one to understand the market.
-        6. thrift: If technicals are neutral and you have fresh data, buy nothing.
+        OBJECTIVE:
+        - Use node metadata (title, category, description, reliability, recency) to decide procurement necessity.
+        - Prefer cached/fresh node intel if still relevant.
+        - If uncertainty is high, buy multiple complementary nodes in a single cycle.
 
-        Respond in JSON: {{"nodes_to_buy": ["Exact Node Name"], "reasoning": "..."}}
+        REASONING RULES:
+        1) Score each node necessity from 0-100 based on expected edge / cost.
+        2) If market volatility or trend shift is significant, select 1-3 nodes.
+        3) If data appears fresh/relevant, buy nothing.
+        4) If low_usdc_mode=true, be stricter on costs: only buy high-necessity nodes.
+        5) Never repeat duplicate node names.
+
+        Respond ONLY in JSON with shape:
+        {{
+          "nodes_to_buy": ["Exact Node Name", "Exact Node Name"],
+          "necessity_scores": {{"Exact Node Name": 0-100}},
+          "reasoning": "..."
+        }}
         """
         try:
             response = await self._generate_content(scout_prompt)
-            return json.loads(response)
+            parsed = json.loads(response)
+            if not isinstance(parsed, dict):
+                return {"nodes_to_buy": [], "necessity_scores": {}, "reasoning": "Invalid response shape"}
+            parsed.setdefault("nodes_to_buy", [])
+            parsed.setdefault("necessity_scores", {})
+            parsed.setdefault("reasoning", "")
+            # sanitize node list
+            parsed["nodes_to_buy"] = [str(n).strip() for n in parsed["nodes_to_buy"] if str(n).strip()]
+            return parsed
         except Exception as e:
             if "429" in str(e) or "Too Many Requests" in str(e):
                 print(f"   ⏳ [Scout] Rate limited. Skipping AI node selection this cycle.")
-                return {"nodes_to_buy": [], "reasoning": "Rate limited - conservative fallback"}
+                return {"nodes_to_buy": [], "necessity_scores": {}, "reasoning": "Rate limited - conservative fallback"}
             print(f"   ❌ Scout Error: {e}")
             raise
 
@@ -111,7 +130,10 @@ class AlphaStrategist:
         # No fallback - AI must be available
 
         import re  # only re is needed here, json is already imported at top
-        user_message = f"MARKET SNAPSHOT: {json.dumps(market_data, indent=2)}"
+        user_message = (
+            f"MARKET SNAPSHOT: {json.dumps(market_data, indent=2)}\n"
+            f"INTEL MEMORY: {json.dumps(memory, indent=2)}"
+        )
         try:
             response = await self._generate_content(user_message, system_override=self.system_prompt)
             # Try to parse JSON from the response

@@ -3,6 +3,20 @@
 import { useEffect, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+const formatDateTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "N/A";
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+};
+
 export function DataStreamWidget() {
   const [nodePurchases, setNodePurchases] = useState<any[]>([]);
 
@@ -76,7 +90,7 @@ export function DataStreamWidget() {
                     </TableCell>
                     <TableCell>{purchase.pricePaid ? `${purchase.pricePaid} USDC` : "N/A"}</TableCell>
                     <TableCell className="text-right text-muted-foreground text-xs">
-                      {new Date(purchase.timestamp).toLocaleString()}
+                      {formatDateTime(purchase.timestamp)}
                     </TableCell>
                   </TableRow>
                 );

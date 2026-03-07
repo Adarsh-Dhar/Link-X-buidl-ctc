@@ -163,38 +163,9 @@ else
         echo "   ⚠️  Backend API already running on port 8080. Skipping start."
 fi
 
-# 7. Ensure Liquidity and Funds
-cd "$SCRIPT_DIR/contract"
-echo "� Auto-funding and liquidity setup..."
-
-# Check if Python is available
-if [ -n "$AGENT_PY" ]; then
-    echo "   🪙 Minting USDC tokens..."
-    if "$AGENT_PY" mint_usdc.py; then
-        echo "   ✅ USDC minted successfully"
-    else
-        echo "   ❌ USDC minting failed - check mint_usdc.py output"
-    fi
-    
-    echo "   🦙 Minting WCTC tokens..."
-    if "$AGENT_PY" mint_wctc.py 1000; then
-        echo "   ✅ WCTC minted successfully"
-    else
-        echo "   ❌ WCTC minting failed - check mint_wctc.py output"
-    fi
-    
-    echo "   💧 Checking and adding liquidity..."
-    if "$AGENT_PY" check_and_add_liquidity.py; then
-        echo "   ✅ Liquidity check completed"
-    else
-        echo "   ❌ Liquidity setup failed - check check_and_add_liquidity.py output"
-    fi
-else
-    echo "   ⚠️  Python not available - skipping auto-funding"
-    echo "      Run manually: cd contract && python3 mint_usdc.py && python3 mint_wctc.py && python3 check_and_add_liquidity.py"
-fi
-
-cd "$SCRIPT_DIR"
+# 7. Skip automatic minting/liquidity setup (manual only)
+echo "⏭️  Skipping auto mint and auto liquidity setup."
+echo "   Manual control mode enabled for funds and pool management."
 
 # 8. Start Frontend
 echo "🖥️  Starting Frontend..."

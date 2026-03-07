@@ -4,6 +4,7 @@ import time
 import json
 import asyncio
 import io
+import math
 import pandas as pd
 from datetime import datetime
 from contextlib import redirect_stdout, redirect_stderr
@@ -26,7 +27,8 @@ class PredictiveAgent:
         self.strategist = strategist
         self.state_db = AgentStateDB()
         self.short_term_memory = {}
-        self.intelligence_cache = {} # { "NodeName": {"report": "...", "timestamp": 123.4} }
+        self.cache_file = Path(__file__).parent / "intel_cache.json"
+        self.intel_cache = self._load_intel_cache()  # {"node_key": {"data": ..., "timestamp": ..., "expiry": ..., ...}}
         self.current_position = "NEUTRAL"
         self.last_trade_confidence = 0.0
         self.last_trade_time = 0.0
@@ -48,6 +50,121 @@ class PredictiveAgent:
         self.demo_mode = os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes")
         # 📊 METRICS: Track capital preservation decisions
         self.capital_preserved_count = 0  # Cumulative count of rejected trades
+        # 🧠 EXPERT MODE: USDC-aware adaptive behavior
+        self.low_usdc_threshold = float(os.getenv("LOW_USDC_THRESHOLD", "10.0"))
+        self.high_conviction_threshold = float(os.getenv("HIGH_CONVICTION_THRESHOLD", "0.80"))
+        self.very_high_conviction_threshold = float(os.getenv("VERY_HIGH_CONVICTION_THRESHOLD", "0.90"))
+        self.min_reentry_conf_delta = float(os.getenv("MIN_REENTRY_CONF_DELTA", "0.30"))
+        self.min_reentry_price_delta = float(os.getenv("MIN_REENTRY_PRICE_DELTA", "0.01"))
+        # 💰 P&L gate configuration (Option C: aggressive, regime-aware)
+        self.roi_multiple_required = float(os.getenv("ROI_MULTIPLE_REQUIRED", "1.25"))
+        self.expected_move_multiplier = float(os.getenv("EXPECTED_MOVE_MULTIPLIER", "2.2"))
+        self.slippage_bps_estimate = float(os.getenv("SLIPPAGE_BPS_ESTIMATE", "60"))
+        self.dex_roundtrip_fee_pct = float(os.getenv("DEX_ROUNDTRIP_FEE_PCT", "0.006"))
+        self.gas_cost_estimate_usdc = float(os.getenv("GAS_COST_ESTIMATE_USDC", "0.08"))
+
+    def _load_intel_cache(self):
+        try:
+            if self.cache_file.exists():
+                with open(self.cache_file, "r") as f:
+                    raw = json.load(f)
+                    if isinstance(raw, dict):
+                        return raw
+        except Exception as e:
+            print(f"   ⚠️  [Cache] Failed to load intel cache: {e}")
+        return {}
+
+    def _persist_intel_cache(self):
+        try:
+            with open(self.cache_file, "w") as f:
+                json.dump(self.intel_cache, f)
+        except Exception as e:
+            print(f"   ⚠️  [Cache] Failed to persist intel cache: {e}")
+
+    def _cache_key(self, node_obj):
+        return str(node_obj.get('id') or node_obj.get('title') or "unknown-node")
+
+    def _is_cached_intel_relevant(self, node_key, current_price, volatility, current_bias):
+        payload = self.intel_cache.get(node_key)
+        if not payload:
+            return False
+        now = time.time()
+        ts = float(payload.get("timestamp", 0))
+        expiry = float(payload.get("expiry", self.intel_expiry_sec))
+        age = now - ts
+        if age > expiry:
+            return False
+
+        cached_price = float(payload.get("price", 0) or 0)
+        cached_vol = float(payload.get("volatility", 0) or 0)
+        cached_bias = str(payload.get("market_bias", "NEUTRAL")).upper()
+        price_delta = abs(current_price - cached_price) / cached_price if cached_price > 0 else 0.0
+        vol_delta = abs(volatility - cached_vol)
+        # Option C (hybrid): TTL + regime-aware invalidation
+        if price_delta > 0.02:
+            return False
+        if vol_delta > 0.015:
+            return False
+        if current_bias in ("LONG", "SHORT") and cached_bias in ("LONG", "SHORT") and current_bias != cached_bias:
+            return False
+        return True
+
+    async def _get_balance_for_action(self, action):
+        usdc_addr = os.getenv("USDC_CONTRACT") or os.getenv("USDC_ADDRESS")
+        wctc_addr = os.getenv("WCTC_CONTRACT")
+        if action == "LONG":
+            addr = usdc_addr
+        else:
+            addr = wctc_addr
+        if not addr:
+            return 0.0
+        try:
+            bal = float(await self.wallet.get_token_balance(addr))
+            if bal > 1000000:
+                decimals = self._get_token_decimals(addr)
+                return bal / (10 ** decimals)
+            return bal
+        except Exception:
+            return 0.0
+
+    async def _estimate_trade_amount(self, action, confidence):
+        bal = await self._get_balance_for_action(action)
+        if bal <= 0:
+            return 0.0
+        conf = max(0.0, min(float(confidence), 1.0))
+        if action == "NEUTRAL":
+            neutral_min_fraction = float(os.getenv("NEUTRAL_EXIT_MIN_FRACTION", "0.35"))
+            neutral_min_fraction = max(0.01, min(neutral_min_fraction, 1.0))
+            conf = max(conf, neutral_min_fraction)
+            return bal * conf * 0.99
+
+        # 3=yes: consolidate to one larger trade when conviction is strong
+        if conf >= self.high_conviction_threshold:
+            return bal * 0.99
+        return bal * max(conf, 0.25) * 0.99
+
+    def _estimate_total_cost(self, amount_in, node_fees_paid):
+        slippage_cost = float(amount_in) * (self.slippage_bps_estimate / 10000.0)
+        dex_fee_cost = float(amount_in) * self.dex_roundtrip_fee_pct
+        return float(node_fees_paid) + float(self.gas_cost_estimate_usdc) + slippage_cost + dex_fee_cost
+
+    def _estimate_expected_profit(self, amount_in, confidence, volatility):
+        conf = max(0.0, min(float(confidence), 1.0))
+        vol = max(0.0001, float(volatility))
+        expected_move = min(0.12, vol * self.expected_move_multiplier)
+        return float(amount_in) * conf * expected_move
+
+    async def _passes_economic_gate(self, action, confidence, node_fees_paid, volatility):
+        if action == "NEUTRAL":
+            # Exits are risk-reducing; do not block with ROI gate
+            return True, 0.0, 0.0, 0.0
+        planned_amount = await self._estimate_trade_amount(action, confidence)
+        if planned_amount < 0.1:
+            return False, planned_amount, 0.0, 0.0
+        total_cost = self._estimate_total_cost(planned_amount, node_fees_paid)
+        expected_profit = self._estimate_expected_profit(planned_amount, confidence, volatility)
+        passes = expected_profit >= (total_cost * self.roi_multiple_required)
+        return passes, planned_amount, expected_profit, total_cost
 
     def check_for_overrides(self):
         """Checks for overrides using ABSOLUTE paths."""
@@ -93,9 +210,29 @@ class PredictiveAgent:
             "suggested_bias": self.forced_bias if self.forced_bias else "NONE"
         }
 
+        usdc_addr = os.getenv("USDC_CONTRACT") or os.getenv("USDC_ADDRESS")
+        wctc_addr = os.getenv("WCTC_CONTRACT")
+        usdc_balance = 0.0
+        wctc_balance = 0.0
+        try:
+            if usdc_addr:
+                usdc_balance = float(await self.wallet.get_token_balance(usdc_addr))
+                if usdc_balance > 1000000:
+                    usdc_balance = usdc_balance / (10 ** self._get_token_decimals(usdc_addr))
+            if wctc_addr:
+                wctc_balance = float(await self.wallet.get_token_balance(wctc_addr))
+                if wctc_balance > 1000000:
+                    wctc_balance = wctc_balance / (10 ** self._get_token_decimals(wctc_addr))
+        except Exception:
+            pass
+
+        low_usdc_mode = usdc_balance < self.low_usdc_threshold
+        initial_snapshot["usdc_balance"] = usdc_balance
+        initial_snapshot["wctc_balance"] = wctc_balance
+        initial_snapshot["low_usdc_mode"] = low_usdc_mode
+
         # --- SCOUT PHASE ---
         node_catalog = self.state_db.get_active_nodes_catalog()
-        # FILTER: Only allow microstructure nodes for pure price-based trading
         # 💡 DEMO MODE: Inject price variance to simulate market movement on flat testnet data
         if self.demo_mode:
             import random
@@ -103,22 +240,18 @@ class PredictiveAgent:
             initial_snapshot["current_price"] *= (1 + demo_noise)
             print(f"   🎭 [Demo Mode] Injected {demo_noise:+.2%} price variance for demonstration")
         
-        microstructure_catalog = [
-            n for n in node_catalog
-            if "microstructure" in str(n.get("category", "")).lower()
-            or "microstructure" in str(n.get("title", "")).lower()
-        ]
         purchased_intel = {}
-        if microstructure_catalog:
-            # Ask AI which nodes are relevant (microstructure only)
-            print("   🔎 [Scout] Assessing microstructure node catalog...")
-            procurement = await self.strategist.assess_data_needs(initial_snapshot, microstructure_catalog)
+        cycle_spend = 0.0
+        if node_catalog:
+            # Ask AI which nodes are relevant using full non-private metadata
+            print("   🔎 [Scout] Assessing node catalog and metadata...")
+            procurement = await self.strategist.assess_data_needs(initial_snapshot, node_catalog)
             requested_nodes = procurement.get('nodes_to_buy', [])
+            necessity_scores = procurement.get('necessity_scores', {}) or {}
             # Deduplicate nodes (AI may return same node multiple times)
             requested_nodes = list(dict.fromkeys(requested_nodes))
             print(f"   📋 [Scout] Requested nodes: {requested_nodes}")
             if requested_nodes:
-                cycle_spend = 0.0  # 🧠 EXPERT: Track spending per cycle
                 for node in requested_nodes:
                     requested_name = str(node).strip()
                     requested_lower = requested_name.lower()
@@ -146,38 +279,44 @@ class PredictiveAgent:
                         print(f"   ⚠️  [Procurement] Requested node not found in catalog: {requested_name}")
                         continue
 
-                    # 🧠 EXPERT: Adaptive node selection - skip microstructure in low volatility
-                    if "microstructure" in requested_lower and initial_snapshot.get('volatility', 0) < 0.001:
-                        print(f"   ⏭️  [Skip] {requested_name}: Volatility too low ({initial_snapshot['volatility']:.4f}) to justify microstructure cost")
-                        continue
-
                     node_id = matched.get('id') or matched.get('title')
                     node_title = matched.get('title') or requested_name
-                    node_key = node_title
+                    node_key = self._cache_key(matched)
                     node_cost = float(matched.get('price', 0.25))  # Assume 0.25 USDC if not specified
+                    necessity = float(
+                        necessity_scores.get(node_title, necessity_scores.get(requested_name, 0)) or 0
+                    )
+
+                    # Cost-aware selection: only high-necessity nodes in low USDC mode
+                    min_necessity = 80.0 if low_usdc_mode else 55.0
+                    if necessity and necessity < min_necessity:
+                        print(
+                            f"   ⏭️  [Skip] {node_title}: necessity {necessity:.0f} < {min_necessity:.0f} threshold"
+                        )
+                        continue
                     
                     # 🧠 EXPERT: Check spending cap
                     if cycle_spend + node_cost > self.max_intel_spend_per_cycle:
                         print(f"   💰 [Budget Cap] Skipping {node_key}: Would exceed max spend ({self.max_intel_spend_per_cycle} USDC)")
                         continue
 
-                    last_buy_time = self.short_term_memory.get(f"last_buy_{node_key}", 0)
-                    cached_data = self.short_term_memory.get(f"data_{node_key}")
-                    cached_price = self.short_term_memory.get(f"price_at_{node_key}", 0)
                     now = time.time()
-                    age = now - last_buy_time
+                    cached = self.intel_cache.get(node_key)
+                    cache_valid = self._is_cached_intel_relevant(
+                        node_key=node_key,
+                        current_price=current_price,
+                        volatility=initial_snapshot.get("volatility", 0.0),
+                        current_bias=self.current_position,
+                    )
 
-                    # 🧠 EXPERT: Smart cache invalidation - override expiry on high price moves
-                    price_delta = abs(current_price - cached_price) / cached_price if cached_price > 0 else 1.0
-                    cache_valid = age < self.intel_expiry_sec and price_delta < 0.05  # Invalidate if >5% price move
-
-                    if cached_data and cache_valid:
-                        freshness = self.intel_expiry_sec - age
-                        print(f"   ♻️  [Cache Hit] {node_key} (fresh for {freshness:.0f}s, price stable)")
-                        purchased_intel[node_title] = cached_data
+                    if cached and cache_valid:
+                        age = now - float(cached.get("timestamp", now))
+                        freshness = max(0.0, float(cached.get("expiry", self.intel_expiry_sec)) - age)
+                        print(f"   ♻️  [Cache Hit] {node_title} (fresh for {freshness:.0f}s)")
+                        purchased_intel[node_title] = cached.get("data")
                     else:
-                        if cached_data and not cache_valid:
-                            print(f"   🔥 [Cache Invalidated] {node_key}: Price moved {price_delta:.1%} since last buy")
+                        if cached and not cache_valid:
+                            print(f"   🔥 [Cache Invalidated] {node_title}: market regime changed")
                         print(f"   💳 [Procurement] Buying intelligence from {node_id}")
 
                         # Real x402 purchase path
@@ -185,13 +324,20 @@ class PredictiveAgent:
                         cycle_spend += node_cost
                         if purchase:
                             signal = purchase.get('signal')
-                            purchased_intel[node_key] = signal
+                            purchased_intel[node_title] = signal
                             # Note: purchase is already recorded via transaction_logger.log_x402_payment()
                             # in data_consumer.fetch_node_data() which pushes to /api/transactions/ingest
                             # 🧠 EXPERT: Store data, timestamp, and price for smart cache invalidation
-                            self.short_term_memory[f"last_buy_{node_key}"] = now
-                            self.short_term_memory[f"data_{node_key}"] = signal
-                            self.short_term_memory[f"price_at_{node_key}"] = current_price
+                            self.intel_cache[node_key] = {
+                                "data": signal,
+                                "timestamp": now,
+                                "expiry": self.intel_expiry_sec,
+                                "price": current_price,
+                                "volatility": initial_snapshot.get("volatility", 0.0),
+                                "market_bias": self.current_position,
+                                "node_title": node_title,
+                            }
+                            self._persist_intel_cache()
                             tx_hash = purchase.get('tx_hash')
                             if tx_hash:
                                 print(f"      🧾 [x402 TX] {tx_hash} | Node: {node_key}")
@@ -207,13 +353,24 @@ class PredictiveAgent:
         pure_market_context = {
             "current_price": initial_snapshot["current_price"],
             "price_change": initial_snapshot["price_change"],
+            "volatility": initial_snapshot["volatility"],
             "current_position": self.current_position,  # 🧠 EXPERT: Share existing exposure
-            "last_confidence": self.last_trade_confidence  # 🧠 EXPERT: Share conviction level
+            "last_confidence": self.last_trade_confidence,  # 🧠 EXPERT: Share conviction level
+            "usdc_balance": usdc_balance,
+            "wctc_balance": wctc_balance,
+            "low_usdc_mode": low_usdc_mode,
+            "node_intel_count": len(purchased_intel),
+            "intel_summary": purchased_intel
         }
         print("   🧠 [Strategist] Analyzing pure market data...")
-        decision = await self.strategist.get_strategy(pure_market_context, {})
+        decision = await self.strategist.get_strategy(pure_market_context, purchased_intel)
         bias = decision.get('execution_bias', 'NEUTRAL')
         conf = float(decision.get('risk_confidence', 0.0))
+
+        if low_usdc_mode and bias == "LONG" and conf < self.very_high_conviction_threshold:
+            print(f"   🩸 [Low USDC Mode] Suppressing LONG bias ({conf:.2f}) to rebuild USDC liquidity")
+            bias = "SHORT" if wctc_balance > 0.1 else "NEUTRAL"
+            conf = max(conf, 0.65 if bias == "SHORT" else conf)
         
         # 🎯 CHAT OVERRIDE: If forced_bias is set, auto-set confidence to 1.0 to bypass conviction filter
         if self.forced_bias and self.forced_bias != "NONE":
@@ -252,7 +409,7 @@ class PredictiveAgent:
                 print(f"   ⚡ [Urgent] High conviction spike: {conf:.2f} (Δ{conf_delta:+.2f}) - bypassing time gate")
             # 🧠 EXPERT RULE 2: Only scale in if confidence jumped >25% OR price moved >1.5%
             elif time_elapsed >= self.min_trade_interval_sec:
-                if conf_delta > 0.25 or price_delta > 0.015:
+                if conf_delta > self.min_reentry_conf_delta or price_delta > self.min_reentry_price_delta:
                     # Calculate expected return vs DEX fee cost (0.6% round-trip)
                     dex_fee_pct = 0.006
                     expected_return_pct = conf_delta * 0.05  # Rough heuristic: 5% per 1.0 conf increase
@@ -281,9 +438,24 @@ class PredictiveAgent:
         else:
             print(f"   ⏳ [Hold] Maintaining {self.current_position} position")
         if should_trade:
+            passes_gate, planned_amount, expected_profit, total_cost = await self._passes_economic_gate(
+                action=bias,
+                confidence=conf,
+                node_fees_paid=cycle_spend,
+                volatility=initial_snapshot.get("volatility", 0.0),
+            )
+            if not passes_gate:
+                self.capital_preserved_count += 1
+                print(
+                    f"   ⏭️ [Expert Gate] ROI too low. Skip {bias}. "
+                    f"Planned={planned_amount:.4f}, ExpectedProfit={expected_profit:.4f}, Cost={total_cost:.4f}, "
+                    f"NodeFees={cycle_spend:.4f}"
+                )
+                return
+
             if bias != "NEUTRAL":
                 print(f"   🚀 [Executing] Attempting {bias} swap...")
-                success = await self.execute_move(bias, conf)
+                success = await self.execute_move(bias, conf, planned_amount_in=planned_amount)
                 if success:
                     self.current_position = bias
                     self.last_trade_confidence = conf
@@ -312,7 +484,7 @@ class PredictiveAgent:
             else:
                 # NEW: Smart Exit logic scales out based on AI confidence
                 # Pass the actual AI 'conf' instead of a hardcoded 0.0
-                success = await self.execute_move("NEUTRAL", conf)
+                success = await self.execute_move("NEUTRAL", conf, planned_amount_in=planned_amount)
                 if success:
                     # If AI is highly confident about neutralizing (>80%), fully reset the state
                     if conf > 0.80:
@@ -345,7 +517,7 @@ class PredictiveAgent:
             return str(int(round(amount)))
         return f"{amount:.6f}".rstrip("0").rstrip(".")
 
-    async def execute_move(self, action, confidence):
+    async def execute_move(self, action, confidence, planned_amount_in=None):
         wctc_addr = os.getenv("WCTC_CONTRACT")
         usdc_addr = os.getenv("USDC_CONTRACT") or os.getenv("USDC_ADDRESS")
 
@@ -391,17 +563,24 @@ class PredictiveAgent:
         # - Directional trades (LONG/SHORT) use strategist confidence.
         # - NEUTRAL exits should still unwind exposure even when confidence is 0.0,
         #   otherwise the agent can get stuck in LONG/SHORT forever.
-        if action == "NEUTRAL":
-            neutral_min_fraction = float(os.getenv("NEUTRAL_EXIT_MIN_FRACTION", "0.35"))
-            neutral_min_fraction = max(0.01, min(neutral_min_fraction, 1.0))
-            effective_confidence = max(float(confidence), neutral_min_fraction)
-            amount_in = bal * effective_confidence * 0.99
-            print(
-                f"   🧯 [Neutral Exit] confidence={confidence:.2f}, "
-                f"effective={effective_confidence:.2f}, amount={amount_in:.6f} {token_in}"
-            )
+        if planned_amount_in is not None:
+            amount_in = float(planned_amount_in)
+            print(f"   🧮 [Planned Size] {action} amount={amount_in:.6f} {token_in}")
         else:
-            amount_in = bal * confidence * 0.99
+            if action == "NEUTRAL":
+                neutral_min_fraction = float(os.getenv("NEUTRAL_EXIT_MIN_FRACTION", "0.35"))
+                neutral_min_fraction = max(0.01, min(neutral_min_fraction, 1.0))
+                effective_confidence = max(float(confidence), neutral_min_fraction)
+                amount_in = bal * effective_confidence * 0.99
+                print(
+                    f"   🧯 [Neutral Exit] confidence={confidence:.2f}, "
+                    f"effective={effective_confidence:.2f}, amount={amount_in:.6f} {token_in}"
+                )
+            else:
+                if float(confidence) >= self.high_conviction_threshold:
+                    amount_in = bal * 0.99
+                else:
+                    amount_in = bal * max(float(confidence), 0.25) * 0.99
 
         if amount_in < 0.1:
             print(f"   ⚠️  Trade amount too small ({amount_in:.4f}). Skipping trade.")

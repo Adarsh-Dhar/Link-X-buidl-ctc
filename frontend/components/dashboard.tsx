@@ -12,7 +12,6 @@ interface ChartPoint {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, ArrowUpRight, DollarSign, Wallet, Brain, BarChart3 } from "lucide-react";
 import StatCard from "./stat-card";
-import { ActivityFeed } from "./activity-feed";
 import { Button } from "@/components/ui/button";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
@@ -183,7 +182,7 @@ export default function Dashboard() {
 
       <div className="space-y-4">
         {/* STATS GRID */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 grid-cols-1 md:grid-cols-3 w-full">
             <StatCard
               label="Wallet Balance"
                value={`${stats.wctcBalance.toFixed(4)} WCTC • ${stats.usdcBalance.toFixed(2)} USDC`}
@@ -195,20 +194,15 @@ export default function Dashboard() {
               icon={<DollarSign />}
             />
             <StatCard
-              label="Total Profit"
-              value={`$${stats.totalPnL.toFixed(2)}`}
-              icon={<DollarSign />}
-            />
-            <StatCard
               label="Alpha Purchased"
               value={`${stats.alphaPurchased} nodes`}
               icon={<Activity />}
             />
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7 w-full">
+          <div className="w-full">
             {/* CHART CARD */}
-            <Card className="col-span-4 w-full min-w-0 border-border bg-card/50">
+            <Card className="w-full border-border bg-card/50">
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-foreground">Cumulative Returns</CardTitle>
@@ -270,16 +264,6 @@ export default function Dashboard() {
                     </ResponsiveContainer>
                   )}
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* ACTIVITY FEED CARD */}
-            <Card className="col-span-3">
-              <CardHeader>
-                <CardTitle>Recent Activity</CardTitle>
-              </CardHeader>
-              <CardContent className="h-[350px] overflow-y-auto">
-                <ActivityFeed chartData={chartData} />
               </CardContent>
             </Card>
           </div>
